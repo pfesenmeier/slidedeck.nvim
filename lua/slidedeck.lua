@@ -1,0 +1,552 @@
+--- *slidedeck* Present a Markdown file as slides
+---
+--- MIT License Copyright (c) 2026 Paul Fesenmeier
+---
+--- ==============================================================================
+---
+--- Features:
+---
+--- - Shows one Markdown file as slides in a floating window over the editor.
+---
+--- - Every level 1 or level 2 heading (`# Title`, `## Section`) starts a new
+---   slide. See |Slidedeck-slides|.
+---
+--- - A slide that starts with a level 1 heading is centered in the window;
+---   every other slide is shown as written, from the top left.
+---
+--- - Move with `l` / `<Right>` and `h` / `<Left>`, with a count to skip.
+---   Close with `q` / `<Esc>`. See |Slidedeck.config|.
+---
+--- - Toggle the window: it comes back on the slide you left.
+---
+--- - The file is read from disk each time a slide is shown, so edits saved
+---   while presenting appear the next time you move.
+---
+--- - Slides use the `markdown` filetype, so its syntax or tree-sitter
+---   highlighting, and any Markdown renderer you have, apply. Markup is
+---   concealed ('conceallevel' 2).
+---
+--- # Dependencies ~
+---
+--- Needs Neovim 0.12 or later, and no other plugin.
+---
+--- # Setup ~
+---
+--- This module needs a setup with `require('slidedeck').setup({})`
+--- (replace `{}` with your `config` table). It creates the global Lua table
+--- `Slidedeck`, which you can use for scripting or manually (with
+--- `:lua Slidedeck.*`), and the `:Slidedeck` command.
+---
+--- See |Slidedeck.config| for `config` structure and default values.
+---
+--- The functions also work without setup, with the default config.
+---
+--- # Commands ~
+---
+--- - `:Slidedeck [file]` - toggle the presentation of `file`, or of
+---   `file` from the config, or of the current buffer's file.
+---
+--- # Mappings ~
+---
+--- The module creates no global mappings. Suggested one: >lua
+---
+---   vim.keymap.set('n', '<Leader>tp', function() Slidedeck.toggle() end,
+---     { desc = 'Toggle presentation' })
+--- <
+--- Inside the window, the keys in `mappings` of |Slidedeck.config|
+--- are mapped for its buffer only.
+---
+--- # Highlight groups ~
+---
+--- The window uses `NormalFloat` and `FloatBorder`, and its title
+--- `FloatTitle`, like any float.
+---@tag Slidedeck
+
+--- # Slides ~
+---
+--- A line that is a level 1 or level 2 ATX heading starts a slide, which runs
+--- to the next such line. Deeper headings (`###` and on) stay inside the
+--- slide. Lines in fenced code blocks are never headings. >markdown
+---
+---   # Slidedeck
+---
+---   Markdown files as slides
+---
+---   ## Why
+---
+---   - One file per talk
+---
+---   ### Details
+---
+---   Still the "Why" slide.
+--- <
+--- This is two slides: "Slidedeck", centered, and "Why", shown as written.
+---
+--- Text before the first heading is a slide of its own, unless it is blank.
+--- Blank lines at the start and end of a slide are left out.
+---
+--- Centering centers each line across the window, and the whole slide up and
+--- down when it fits. A fenced code block moves as one, so its lines stay
+--- aligned. Centering pads lines with virtual text, so the buffer keeps the
+--- slide as written. Widths are measured before Markdown is concealed, so a
+--- line with concealed markup sits a little left of center.
+---@tag Slidedeck-slides
+
+local Slidedeck = {}
+local H = {}
+
+--- Module config
+---
+--- Default values:
+---@eval return MiniDoc.afterlines_to_code(MiniDoc.current.eval_section)
+---
+--- # Options ~
+---
+--- `file` - Markdown file to present when |Slidedeck.open()| gets
+--- none. `nil` means the current buffer's file at the time of opening (the
+--- file presented last, when that is the presentation window).
+---
+--- `mappings` - keys in the presentation window, each a key or a list of
+--- keys. `next` and `prev` take a count. Use an empty list to map nothing.
+---
+--- `window` - size and border of the float. `width` and `height` are a
+--- fraction of the editor when at most 1, and columns or lines otherwise.
+--- `border` is passed to |nvim_open_win()|; `nil` uses 'winborder', or
+--- `'single'` when that is empty, since the title needs a border.
+Slidedeck.config = {
+  -- Markdown file to present; nil for the current buffer's file
+  file = nil,
+
+  -- Keys in the presentation window
+  mappings = {
+    next = { 'l', '<Right>' },
+    prev = { 'h', '<Left>' },
+    close = { 'q', '<Esc>' },
+  },
+
+  -- Size and border of the floating window
+  window = {
+    width = 0.8,
+    height = 0.8,
+    border = nil,
+  },
+}
+--minidoc_afterlines_end
+
+--- Module setup
+---
+---@param config table|nil Module config table. See |Slidedeck.config|.
+---
+---@usage >lua
+---   require('slidedeck').setup() -- use default config
+---   -- OR
+---   require('slidedeck').setup({ file = '~/talks/intro.md' })
+--- <
+Slidedeck.setup = function(config)
+  Slidedeck.config = vim.tbl_deep_extend('force', H.default_config, config or {})
+  _G.Slidedeck = Slidedeck
+
+  vim.api.nvim_create_user_command(
+    'Slidedeck',
+    function(o) Slidedeck.toggle(o.args ~= '' and o.args or nil) end,
+    {
+      nargs = '?',
+      complete = 'file',
+      desc = 'Toggle a presentation of a Markdown file',
+    }
+  )
+
+  local group = vim.api.nvim_create_augroup('Slidedeck', {})
+  vim.api.nvim_create_autocmd('VimResized', {
+    group = group,
+    desc = 'Resize the presentation window',
+    callback = function()
+      if not Slidedeck.is_open() then return end
+      vim.api.nvim_win_set_config(H.state.win, H.win_config())
+      H.layout()
+    end,
+  })
+end
+
+--- Opens the presentation of `file` and shows its current slide. When `file`
+--- is the file presented last, that is the slide shown last; otherwise the
+--- first. Focuses the window when it is already open.
+---
+--- Warns and opens nothing when the file cannot be read or has no slides.
+---
+---@param file string|nil Markdown file. Default: `file` of
+---   |Slidedeck.config|, else the current buffer's file.
+---@return boolean opened Whether the window is open now.
+Slidedeck.open = function(file)
+  file = H.resolve_file(file)
+  if not file then
+    H.notify('no file to present', 'WARN')
+    return false
+  end
+  local slides = H.read_slides(file)
+  if not slides or #slides == 0 then
+    H.notify(('no slides in %s'):format(vim.fn.fnamemodify(file, ':~')), 'WARN')
+    return false
+  end
+
+  local state = H.state
+  if file ~= state.file then state.index = 1 end
+  state.file, state.slides = file, slides
+  state.index = math.min(math.max(state.index, 1), #slides)
+
+  H.ensure_buf()
+  if Slidedeck.is_open() then
+    vim.api.nvim_set_current_win(state.win)
+  else
+    state.win = vim.api.nvim_open_win(state.buf, true, H.win_config())
+    H.style_win(state.win)
+  end
+  H.render()
+  return true
+end
+
+--- Closes the window. The file and the slide are kept for the next
+--- |Slidedeck.open()| of the same file.
+Slidedeck.close = function()
+  if Slidedeck.is_open() then vim.api.nvim_win_close(H.state.win, true) end
+  H.state.win = nil
+end
+
+--- Closes the window when it is open, and opens it otherwise.
+---@param file string|nil Markdown file, as for |Slidedeck.open()|.
+Slidedeck.toggle = function(file)
+  if Slidedeck.is_open() then return Slidedeck.close() end
+  Slidedeck.open(file)
+end
+
+--- Whether the presentation window is open.
+---@return boolean
+Slidedeck.is_open = function()
+  return H.state.win ~= nil and vim.api.nvim_win_is_valid(H.state.win)
+end
+
+--- Shows the slide `n` after the current one, stopping at the last. Does
+--- nothing when the window is closed.
+---@param n integer|nil How many slides to move. Default: |v:count1|.
+Slidedeck.next = function(n) H.move(n or vim.v.count1) end
+
+--- Shows the slide `n` before the current one, stopping at the first. Does
+--- nothing when the window is closed.
+---@param n integer|nil How many slides to move. Default: |v:count1|.
+Slidedeck.prev = function(n) H.move(-(n or vim.v.count1)) end
+
+--- Shows slide `index`, counted from 1, kept within the slides. Does nothing
+--- when the window is closed.
+---@param index integer
+Slidedeck.go = function(index)
+  if not Slidedeck.is_open() then return end
+  H.state.index = index
+  H.show()
+end
+
+--- The presentation as it stands, for a statusline or scripts.
+---@return table|nil state `{ file, slides, index }`: the file, its slides
+---   as read last, and the current slide's index. Each slide is
+---   `{ title, lines, center }`: its heading text (`''` without one), its
+---   lines, and whether it is centered. Nil before anything was opened.
+Slidedeck.get_state = function()
+  if not H.state.file then return nil end
+  local state = H.state
+  return {
+    file = state.file,
+    slides = vim.deepcopy(state.slides),
+    index = state.index,
+  }
+end
+
+-- Helper data ================================================================
+
+H.default_config = vim.deepcopy(Slidedeck.config)
+
+-- The file and slide survive closing the window; the buffer does not
+H.state = { file = nil, slides = {}, index = 1, buf = nil, win = nil }
+
+H.ns = vim.api.nvim_create_namespace('Slidedeck')
+
+-- Helper functionality =======================================================
+
+H.get_config = function() return Slidedeck.config end
+
+H.notify = function(msg, level)
+  vim.notify('slidedeck: ' .. msg, vim.log.levels[level])
+end
+
+--- Absolute path of the file to present, or nil when there is none.
+---@param file string|nil
+---@return string|nil
+H.resolve_file = function(file)
+  file = file or H.get_config().file
+  if not file then
+    local buf = vim.api.nvim_get_current_buf()
+    if buf == H.state.buf then return H.state.file end
+    file = vim.api.nvim_buf_get_name(buf)
+    if file == '' or vim.bo[buf].buftype ~= '' then return nil end
+  end
+  return vim.fs.normalize(vim.fn.fnamemodify(vim.fs.normalize(file), ':p'))
+end
+
+--- Reads `file` and splits it into slides.
+---@param file string
+---@return table[]|nil slides Nil when the file cannot be read.
+H.read_slides = function(file)
+  local ok, lines = pcall(vim.fn.readfile, file)
+  if not ok then return nil end
+  return H.split(lines)
+end
+
+--- The heading level (1 or 2) of a line that starts a slide, else nil.
+---@param line string
+---@return integer|nil
+H.slide_heading = function(line)
+  local hashes = line:match('^ ? ? ?(##?)%s') or line:match('^ ? ? ?(##?)$')
+  return hashes and #hashes or nil
+end
+
+--- Splits a file's lines into slides at level 1 and 2 headings.
+---@param lines string[]
+---@return table[] slides `{ title, lines, center }` each.
+H.split = function(lines)
+  local slides, current = {}, { title = '', lines = {}, center = false }
+  local fence = nil
+
+  local finish = function()
+    local body = current.lines
+    local first, last = 1, #body
+    while first <= last and body[first]:find('^%s*$') do
+      first = first + 1
+    end
+    while last >= first and body[last]:find('^%s*$') do
+      last = last - 1
+    end
+    if first <= last then
+      current.lines = vim.list_slice(body, first, last)
+      slides[#slides + 1] = current
+    end
+  end
+
+  for _, line in ipairs(lines) do
+    local marker = line:match('^ ? ? ?(```+)') or line:match('^ ? ? ?(~~~+)')
+    local level = not fence and H.slide_heading(line)
+    if level then
+      finish()
+      local title = line:gsub('^%s*#+%s*', ''):gsub('%s+#+%s*$', '')
+      current = { title = vim.trim(title), lines = {}, center = level == 1 }
+    end
+    table.insert(current.lines, line)
+    if marker then
+      if not fence then
+        fence = marker
+      elseif marker:sub(1, 1) == fence:sub(1, 1) and #marker >= #fence then
+        fence = nil
+      end
+    end
+  end
+  finish()
+
+  return slides
+end
+
+--- Moves `delta` slides, kept within the slides.
+---@param delta integer
+H.move = function(delta)
+  if not Slidedeck.is_open() then return end
+  Slidedeck.go(H.state.index + delta)
+end
+
+--- Creates the presentation buffer and its mappings when there is none.
+H.ensure_buf = function()
+  local state = H.state
+  if state.buf and vim.api.nvim_buf_is_valid(state.buf) then return end
+
+  local buf = vim.api.nvim_create_buf(false, true)
+  vim.api.nvim_buf_set_name(buf, 'slidedeck://slides')
+  vim.bo[buf].bufhidden = 'wipe'
+  vim.bo[buf].filetype = 'markdown'
+  state.buf = buf
+
+  local mappings = H.get_config().mappings
+  H.map(buf, mappings.next, function() Slidedeck.next() end, 'Next slide')
+  H.map(buf, mappings.prev, function() Slidedeck.prev() end, 'Previous slide')
+  H.map(buf, mappings.close, Slidedeck.close, 'Close presentation')
+end
+
+--- Maps every key in `keys` (a key or a list of them) in `buf`.
+H.map = function(buf, keys, rhs, desc)
+  if type(keys) == 'string' then keys = { keys } end
+  for _, lhs in ipairs(keys or {}) do
+    vim.keymap.set('n', lhs, rhs, { buffer = buf, nowait = true, desc = desc })
+  end
+end
+
+--- A size from the config: a fraction of `total` when at most 1, else as is.
+---@param value number
+---@param total integer
+---@return integer
+H.size = function(value, total)
+  if value <= 1 then value = math.floor(total * value) end
+  return math.max(1, math.min(value, total - 2))
+end
+
+--- Config for |nvim_open_win()|: centered in the editor.
+---@return table
+H.win_config = function()
+  local window = H.get_config().window
+  local lines = vim.o.lines - vim.o.cmdheight
+  local width, height =
+    H.size(window.width, vim.o.columns), H.size(window.height, lines)
+  return {
+    relative = 'editor',
+    width = width,
+    height = height,
+    row = math.floor((lines - height) / 2) - 1,
+    col = math.floor((vim.o.columns - width) / 2),
+    border = H.border(),
+    title = H.title(),
+    title_pos = 'center',
+  }
+end
+
+--- Border of the window. A float's title needs one, so 'single' when
+--- neither the config nor 'winborder' sets one.
+---@return string|string[]
+H.border = function()
+  local border = H.get_config().window.border
+  if border then return border end
+  if vim.o.winborder ~= '' and vim.o.winborder ~= 'none' then
+    return vim.o.winborder
+  end
+  return 'single'
+end
+
+--- Window title: the file name and the slide's position, e.g.
+--- ` talk.md  2/5 `.
+---@return string
+H.title = function()
+  local state = H.state
+  if not state.file or #state.slides == 0 then return ' Presentation ' end
+  return (' %s  %d/%d '):format(
+    vim.fs.basename(state.file),
+    state.index,
+    #state.slides
+  )
+end
+
+H.style_win = function(win)
+  vim.wo[win].winfixbuf = true
+  vim.wo[win][0].conceallevel = 2
+  vim.wo[win][0].wrap = true
+  vim.wo[win][0].linebreak = true
+  vim.wo[win][0].number = false
+  vim.wo[win][0].relativenumber = false
+  vim.wo[win][0].signcolumn = 'no'
+end
+
+--- Whether the shown slide is centered.
+---@return boolean
+H.is_centered = function()
+  local slide = H.state.slides[H.state.index]
+  return slide ~= nil and slide.center
+end
+
+--- Pads the shown slide to the middle of the window with virtual text, or
+--- removes the padding when the slide is not centered.
+H.layout = function()
+  local state = H.state
+  vim.api.nvim_buf_clear_namespace(state.buf, H.ns, 0, -1)
+  local win = state.win
+  if not H.is_centered() then
+    return vim.api.nvim_win_call(
+      win,
+      function() vim.fn.winrestview({ topline = 1, topfill = 0 }) end
+    )
+  end
+
+  local width = vim.api.nvim_win_get_width(win)
+  local height = vim.api.nvim_win_get_height(win)
+  local lines = vim.api.nvim_buf_get_lines(state.buf, 0, -1, false)
+  local widths = vim.tbl_map(vim.fn.strdisplaywidth, lines)
+
+  -- A fenced code block is padded by its widest line, so it stays aligned
+  local pad_width, block_start = {}, nil
+  for i, line in ipairs(lines) do
+    pad_width[i] = widths[i]
+    if line:find('^%s*```') or line:find('^%s*~~~') then
+      if block_start then
+        local widest = math.max(unpack(widths, block_start, i))
+        for j = block_start, i do
+          pad_width[j] = widest
+        end
+        block_start = nil
+      else
+        block_start = i
+      end
+    end
+  end
+
+  local rows = 0
+  for i, w in ipairs(widths) do
+    rows = rows + math.max(1, math.ceil(w / width))
+    local pad = math.floor((width - pad_width[i]) / 2)
+    if w > 0 and pad > 0 then
+      vim.api.nvim_buf_set_extmark(state.buf, H.ns, i - 1, 0, {
+        virt_text = { { string.rep(' ', pad) } },
+        virt_text_pos = 'inline',
+        right_gravity = false,
+      })
+    end
+  end
+
+  local fill = math.floor((height - rows) / 2)
+  if fill > 0 then
+    local virt_lines = {}
+    for _ = 1, fill do
+      virt_lines[#virt_lines + 1] = { { '' } }
+    end
+    vim.api.nvim_buf_set_extmark(
+      state.buf,
+      H.ns,
+      0,
+      0,
+      { virt_lines = virt_lines, virt_lines_above = true }
+    )
+  end
+  vim.api.nvim_win_call(
+    win,
+    function() vim.fn.winrestview({ topline = 1, topfill = math.max(fill, 0) }) end
+  )
+end
+
+--- Reads the file again, then shows the current slide, kept within the
+--- slides. Keeps the slides read last when the file cannot be read now.
+H.show = function()
+  local state = H.state
+  local slides = H.read_slides(state.file)
+  if slides and #slides > 0 then state.slides = slides end
+  state.index = math.min(math.max(state.index, 1), #state.slides)
+  H.render()
+end
+
+--- Puts the current slide into the buffer and titles the window.
+H.render = function()
+  local state = H.state
+  local slide = state.slides[state.index]
+
+  vim.bo[state.buf].modifiable = true
+  vim.api.nvim_buf_set_lines(state.buf, 0, -1, false, slide.lines)
+  vim.bo[state.buf].modifiable = false
+  vim.bo[state.buf].modified = false
+
+  vim.api.nvim_win_set_config(state.win, { title = H.title(), title_pos = 'center' })
+  vim.api.nvim_win_set_cursor(state.win, { 1, 0 })
+  H.layout()
+end
+
+--- @private exported for 'tests/test_slidedeck.lua'
+Slidedeck.H = H
+
+return Slidedeck
