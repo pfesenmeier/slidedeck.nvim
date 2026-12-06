@@ -1,0 +1,189 @@
+                                                                     *Slidedeck*
+*slidedeck* Present a Markdown file as slides
+
+MIT License Copyright (c) 2026 Paul Fesenmeier
+
+==============================================================================
+
+Features:
+
+- Shows one Markdown file as slides in a floating window over the editor.
+
+- Every level 1 or level 2 heading (`# Title`, `## Section`) starts a new
+  slide. See |Slidedeck-slides|.
+
+- A slide that starts with a level 1 heading is centered in the window;
+  every other slide is shown as written, from the top left.
+
+- Move with `l` / `<Right>` and `h` / `<Left>`, with a count to skip.
+  Close with `q` / `<Esc>`. See |Slidedeck.config|.
+
+- Toggle the window: it comes back on the slide you left.
+
+- The file is read from disk each time a slide is shown, so edits saved
+  while presenting appear the next time you move.
+
+- Slides use the `markdown` filetype, so its syntax or tree-sitter
+  highlighting, and any Markdown renderer you have, apply. Markup is
+  concealed ('conceallevel' 2).
+
+# Dependencies ~
+
+Needs Neovim 0.12 or later, and no other plugin.
+
+# Setup ~
+
+This module needs a setup with `require('slidedeck').setup({})`
+(replace `{}` with your `config` table). It creates the global Lua table
+`Slidedeck`, which you can use for scripting or manually (with
+`:lua Slidedeck.*`), and the `:Slidedeck` command.
+
+See |Slidedeck.config| for `config` structure and default values.
+
+The functions also work without setup, with the default config.
+
+# Commands ~
+
+- `:Slidedeck [file]` - toggle the presentation of `file`, or of
+  `file` from the config, or of the current buffer's file.
+
+# Mappings ~
+
+The module creates no global mappings. Suggested one: >lua
+
+  vim.keymap.set('n', '<Leader>tp', function() Slidedeck.toggle() end,
+    { desc = 'Toggle presentation' })
+<
+Inside the window, the keys in `mappings` of |Slidedeck.config|
+are mapped for its buffer only.
+
+# Highlight groups ~
+
+The window uses `NormalFloat` and `FloatBorder`, and its title
+`FloatTitle`, like any float.
+
+------------------------------------------------------------------------------
+                                                              *Slidedeck-slides*
+# Slides ~
+
+A line that is a level 1 or level 2 ATX heading starts a slide, which runs
+to the next such line. Deeper headings (`###` and on) stay inside the
+slide. Lines in fenced code blocks are never headings. >markdown
+
+  # Slidedeck
+
+  Markdown files as slides
+
+  ## Why
+
+  - One file per talk
+
+  ### Details
+
+  Still the "Why" slide.
+<
+This is two slides: "Slidedeck", centered, and "Why", shown as written.
+
+Text before the first heading is a slide of its own, unless it is blank.
+Blank lines at the start and end of a slide are left out.
+
+Centering centers each line across the window, and the whole slide up and
+down when it fits. A fenced code block moves as one, so its lines stay
+aligned. Centering pads lines with virtual text, so the buffer keeps the
+slide as written. Widths are measured before Markdown is concealed, so a
+line with concealed markup sits a little left of center.
+
+------------------------------------------------------------------------------
+                                                              *Slidedeck.config*
+                               `Slidedeck.config`
+Module config
+
+Default values:
+MINIDOC ERROR. Parsing Lua code gave the following error:
+[string "return MiniDoc.afterlines_to_code(MiniDoc.cur..."]:3: '<eof>' expected near '#'
+
+------------------------------------------------------------------------------
+                                                             *Slidedeck.setup()*
+                          `Slidedeck.setup`({config})
+Module setup
+
+Parameters ~
+{config} `(table|nil)` Module config table. See |Slidedeck.config|.
+
+Usage ~
+>lua
+  require('slidedeck').setup() -- use default config
+  -- OR
+  require('slidedeck').setup({ file = '~/talks/intro.md' })
+<
+------------------------------------------------------------------------------
+                                                              *Slidedeck.open()*
+                            `Slidedeck.open`({file})
+Opens the presentation of `file` and shows its current slide. When `file`
+is the file presented last, that is the slide shown last; otherwise the
+first. Focuses the window when it is already open.
+
+Warns and opens nothing when the file cannot be read or has no slides.
+
+Parameters ~
+{file} `(string|nil)` Markdown file. Default: `file` of
+  |Slidedeck.config|, else the current buffer's file.
+Return ~
+`(boolean)` opened Whether the window is open now.
+
+------------------------------------------------------------------------------
+                                                             *Slidedeck.close()*
+                              `Slidedeck.close`()
+Closes the window. The file and the slide are kept for the next
+|Slidedeck.open()| of the same file.
+
+------------------------------------------------------------------------------
+                                                            *Slidedeck.toggle()*
+                           `Slidedeck.toggle`({file})
+Closes the window when it is open, and opens it otherwise.
+Parameters ~
+{file} `(string|nil)` Markdown file, as for |Slidedeck.open()|.
+
+------------------------------------------------------------------------------
+                                                           *Slidedeck.is_open()*
+                             `Slidedeck.is_open`()
+Whether the presentation window is open.
+Return ~
+`(boolean)`
+
+------------------------------------------------------------------------------
+                                                              *Slidedeck.next()*
+                             `Slidedeck.next`({n})
+Shows the slide `n` after the current one, stopping at the last. Does
+nothing when the window is closed.
+Parameters ~
+{n} `(integer|nil)` How many slides to move. Default: |v:count1|.
+
+------------------------------------------------------------------------------
+                                                              *Slidedeck.prev()*
+                             `Slidedeck.prev`({n})
+Shows the slide `n` before the current one, stopping at the first. Does
+nothing when the window is closed.
+Parameters ~
+{n} `(integer|nil)` How many slides to move. Default: |v:count1|.
+
+------------------------------------------------------------------------------
+                                                                *Slidedeck.go()*
+                            `Slidedeck.go`({index})
+Shows slide `index`, counted from 1, kept within the slides. Does nothing
+when the window is closed.
+Parameters ~
+{index} `(integer)`
+
+------------------------------------------------------------------------------
+                                                         *Slidedeck.get_state()*
+                            `Slidedeck.get_state`()
+The presentation as it stands, for a statusline or scripts.
+Return ~
+`(table|nil)` state `{ file, slides, index }`: the file, its slides
+  as read last, and the current slide's index. Each slide is
+  `{ title, lines, center }`: its heading text (`''` without one), its
+  lines, and whether it is centered. Nil before anything was opened.
+
+
+ vim:tw=78:ts=8:noet:ft=help:norl:

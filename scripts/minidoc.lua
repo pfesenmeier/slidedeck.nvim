@@ -1,0 +1,46 @@
+-- Generates the help files in 'doc/' from the `---` comments in 'lua/'.
+-- Run from the repo root with `make documentation`.
+local minidoc = require('mini.doc')
+
+if _G.MiniDoc == nil then minidoc.setup() end
+
+local hooks = vim.deepcopy(MiniDoc.default_hooks)
+
+-- First line of code after a block, past comments such as `--stylua: ignore`
+local code_after = function(b)
+  for _, l in ipairs(b.info.afterlines) do
+    if l:find('%S') and not l:find('^%s*%-%-') then return l end
+  end
+  return ''
+end
+
+-- A block meant for the help: the header, which starts with its tag
+-- (`*slidedeck*`), or any block with an explicit `@tag`
+local is_doc = function(b)
+  return b:has_descendant(function(x)
+    if type(x) == 'string' then return x:find('^%*slidedeck%*') ~= nil end
+    return type(x) == 'table' and x.info ~= nil and x.info.id == '@tag'
+  end)
+end
+
+-- Leave helpers out of the help: a `---` block on an `H.*` function or on a
+-- `local` only documents internals, for the language server.
+hooks.block_pre = function(b)
+  local after = code_after(b)
+  local internal = after:find('^H%.') or after:find('^local ')
+  if internal and not is_doc(b) then return b:clear_lines() end
+  MiniDoc.default_hooks.block_pre(b)
+end
+
+-- Accept both `---@param` and `--- @param`, since the code uses both
+local annotation_extractor = function(l)
+  local from, to, id = l:find('^%-%-%- ?(@%S*) ?')
+  if from then return from, to, id end
+  return l:find('^%-%-%-(%S*) ?')
+end
+
+minidoc.generate(
+  { 'lua/slidedeck.lua' },
+  'doc/slidedeck.txt',
+  { hooks = hooks, annotation_extractor = annotation_extractor }
+)
