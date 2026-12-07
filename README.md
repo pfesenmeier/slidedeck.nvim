@@ -94,6 +94,9 @@ render-markdown normally shows the raw Markdown of the line under the cursor
 (`anti_conceal`). Slidedeck turns that off for the slides only, so they stay
 fully rendered while your other Markdown buffers keep it.
 
+In [nvright](https://github.com/pfesenmeier/nvleft), slides are drawn by the GUI
+as rendered Markdown.
+
 [markview.nvim](https://github.com/OXY2DEV/markview.nvim) skips `nofile`
 buffers by default, so it leaves the slide buffer alone unless you remove
 `nofile` from its ignored buffer types.

@@ -256,6 +256,9 @@ Slidedeck.open = function(file)
     })
   end
   H.render()
+  -- In nvright, the slides are drawn by the GUI as rendered Markdown
+  local md = rawget(_G, 'nvright_markdown')
+  if md then pcall(md.attach, state.win, { path = state.file }) end
   return true
 end
 
