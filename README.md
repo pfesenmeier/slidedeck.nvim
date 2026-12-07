@@ -11,15 +11,15 @@ Present a Markdown file as slides in a floating window. See
 - Shows one Markdown file as slides in a floating window over the editor.
 - Every level 1 or level 2 heading (`#` or `##`) starts a new slide. See
   [Slides](#slides).
-- Slides that start with a `#` heading are centered; every other slide is
-  shown as written, from the top left.
+- Slides are shown as written, from the top left, and cannot be edited by
+  accident: Insert mode keys do nothing in the window.
 - Move with `l` / `<Right>` and `h` / `<Left>`, with a count to skip. Close
   with `q` / `<Esc>`.
 - Toggle the window: it comes back on the slide you left.
 - The file is read from disk each time a slide is shown, so edits saved while
   presenting appear the next time you move.
 - Slides use the `markdown` filetype, so its highlighting and any Markdown
-  renderer you have apply.
+  renderer you have apply. See [Rendering](#rendering).
 
 ## Commands
 
@@ -43,17 +43,56 @@ Markdown files as slides
 Still the "Why" slide.
 ```
 
-This is two slides: "Slidedeck", centered, and "Why", shown as written.
+This is two slides: "Slidedeck" and "Why".
 
 - Deeper headings (`###` and on) stay inside their slide, and headings in
   fenced code blocks are ignored.
+- Front matter at the top, between two `---` lines, is not a slide. Its
+  `title` is shown at the top of the window, in place of the file name:
+
+  ```markdown
+  ---
+  title: Markdown files as slides
+  ---
+  ```
 - Text before the first heading is a slide of its own, unless it is blank.
   Blank lines at the start and end of a slide are left out.
-- Centering centers each line across the window and, when it fits, the whole
-  slide up and down. A fenced code block moves as one, so it stays aligned.
-- Centering is virtual text: the buffer holds the slide as written. Widths are
-  measured before Markdown is concealed, so a line with concealed markup sits
-  a little left of center.
+
+## Rendering
+
+Install a Markdown renderer to draw tables, code blocks and headings. For
+example [render-markdown.nvim](https://github.com/MeanderingProgrammer/render-markdown.nvim),
+which renders the slide buffer with no slidedeck setup:
+
+```lua
+vim.pack.add({
+  'https://github.com/MeanderingProgrammer/render-markdown.nvim',
+  'https://github.com/pfesenmeier/slidedeck.nvim',
+})
+require('render-markdown').setup({})
+require('slidedeck').setup()
+```
+
+render-markdown has its own
+[requirements](https://github.com/MeanderingProgrammer/render-markdown.nvim#requirements).
+On Neovim 0.12:
+
+- The `markdown` and `markdown_inline` tree-sitter parsers it needs come
+  with Neovim, so nvim-treesitter is not needed.
+- Its icons for headings, callouts and checkboxes need a
+  [Nerd Font](https://www.nerdfonts.com/) in your terminal. Without one they
+  show as boxes, unless you turn them off in its config.
+- The rest is optional: mini.icons or nvim-web-devicons for an icon above
+  code blocks, and the `html`, `latex` and `yaml` parsers for HTML comments,
+  math and front matter.
+
+render-markdown normally shows the raw Markdown of the line under the cursor
+(`anti_conceal`). Slidedeck turns that off for the slides only, so they stay
+fully rendered while your other Markdown buffers keep it.
+
+[markview.nvim](https://github.com/OXY2DEV/markview.nvim) skips `nofile`
+buffers by default, so it leaves the slide buffer alone unless you remove
+`nofile` from its ignored buffer types.
 
 ## Installation
 
@@ -91,15 +130,37 @@ vim.keymap.set('n', '<Leader>tp', function() Slidedeck.toggle() end,
     close = { 'q', '<Esc>' },
   },
 
-  -- Size and border of the floating window. Sizes up to 1 are a fraction of
-  -- the editor; a nil border uses 'winborder', else 'single'.
+  -- Blank lines shown below every heading, on top of those in the file
+  heading_gap = 1,
+
+  -- Size, border and backdrop of the floating window. Sizes up to 1 are a fraction of
+  -- the editor; a nil border uses 'winborder', else 'rounded'.
   window = {
     width = 0.8,
     height = 0.8,
     border = nil,
+    -- Blend of the backdrop darkening the editor: lower is darker; false
+    -- for none
+    backdrop = 30,
+    -- Space between the border and the slide
+    padding = { row = 1, col = 2 },
   },
 }
 ```
+
+## Highlight groups
+
+The window has the editor's background, and a backdrop darkens the editor
+behind it. Each group is set only when it is not defined already, so you can
+set your own:
+
+| Group | Default |
+| --- | --- |
+| `SlidedeckNormal` | Linked to `Normal` |
+| `SlidedeckBorder` | `FloatBorder` foreground on the `Normal` background |
+| `SlidedeckTitle` | `FloatTitle` foreground on the `Normal` background |
+| `SlidedeckCode`, `SlidedeckCodeInline` | Code backgrounds of render-markdown.nvim: `Normal` background, 6% toward its foreground |
+| `SlidedeckBackdrop` | Black, blended by `window.backdrop` |
 
 ## Similar plugins
 

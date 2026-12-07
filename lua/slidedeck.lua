@@ -11,8 +11,8 @@
 --- - Every level 1 or level 2 heading (`# Title`, `## Section`) starts a new
 ---   slide. See |Slidedeck-slides|.
 ---
---- - A slide that starts with a level 1 heading is centered in the window;
----   every other slide is shown as written, from the top left.
+--- - Slides are shown as written, from the top left, in a buffer that
+---   cannot be edited.
 ---
 --- - Move with `l` / `<Right>` and `h` / `<Left>`, with a count to skip.
 ---   Close with `q` / `<Esc>`. See |Slidedeck.config|.
@@ -24,7 +24,9 @@
 ---
 --- - Slides use the `markdown` filetype, so its syntax or tree-sitter
 ---   highlighting, and any Markdown renderer you have, apply. Markup is
----   concealed ('conceallevel' 2).
+---   concealed ('conceallevel' 2), on the cursor line too; with
+---   render-markdown.nvim, its `anti_conceal` and the fill around a code
+---   block's language are turned off for the slides.
 ---
 --- # Dependencies ~
 ---
@@ -58,8 +60,21 @@
 ---
 --- # Highlight groups ~
 ---
---- The window uses `NormalFloat` and `FloatBorder`, and its title
---- `FloatTitle`, like any float.
+--- Each group is set only when it is not defined, so a color scheme or your
+--- config can change it.
+---
+--- - `SlidedeckNormal` - the slides. Default: linked to `Normal`, so the
+---   window has the editor's background instead of the float's.
+--- - `SlidedeckBorder` - the border: the foreground of `FloatBorder` on the
+---   background of `Normal`.
+--- - `SlidedeckTitle` - the title: the foreground of `FloatTitle` on the
+---   background of `Normal`.
+--- - `SlidedeckCode`, `SlidedeckCodeInline` - the background of code blocks
+---   and inline code drawn by render-markdown.nvim, in place of its
+---   `RenderMarkdownCode` and `RenderMarkdownCodeInline`. Default: the
+---   background of `Normal`, 6% of the way to its foreground.
+--- - `SlidedeckBackdrop` - the backdrop that darkens the editor behind the
+---   window. Default: black. See `window.backdrop` in |Slidedeck.config|.
 ---@tag Slidedeck
 
 --- # Slides ~
@@ -80,25 +95,32 @@
 ---
 ---   Still the "Why" slide.
 --- <
---- This is two slides: "Slidedeck", centered, and "Why", shown as written.
+--- This is two slides: "Slidedeck" and "Why".
+---
+--- Front matter at the top of the file, between two `---` lines, is not a
+--- slide. Its `title` is the window's title; without one, the file's name
+--- is. >markdown
+---
+---   ---
+---   title: Markdown files as slides
+---   ---
+---
+---   # Slidedeck
+--- <
+--- Only `title` is read, as one line: plain, or in single or double quotes.
 ---
 --- Text before the first heading is a slide of its own, unless it is blank.
 --- Blank lines at the start and end of a slide are left out.
 ---
---- Centering centers each line across the window, and the whole slide up and
---- down when it fits. A fenced code block moves as one, so its lines stay
---- aligned. Centering pads lines with virtual text, so the buffer keeps the
---- slide as written. Widths are measured before Markdown is concealed, so a
---- line with concealed markup sits a little left of center.
+--- The slide's buffer is not 'modifiable', and the keys that start Insert
+--- or Replace mode do nothing in it, so a slide cannot be edited by
+--- accident. Edit the file instead: it is read again on every move.
 ---@tag Slidedeck-slides
 
 local Slidedeck = {}
 local H = {}
 
 --- Module config
----
---- Default values:
----@eval return MiniDoc.afterlines_to_code(MiniDoc.current.eval_section)
 ---
 --- # Options ~
 ---
@@ -109,10 +131,23 @@ local H = {}
 --- `mappings` - keys in the presentation window, each a key or a list of
 --- keys. `next` and `prev` take a count. Use an empty list to map nothing.
 ---
+--- `heading_gap` - number of blank lines shown below every heading (`#` to
+--- `######`, outside code blocks), on top of the blank lines in the file. They
+--- are virtual lines, so the slide's text stays as written. `0` adds none.
+---
 --- `window` - size and border of the float. `width` and `height` are a
 --- fraction of the editor when at most 1, and columns or lines otherwise.
 --- `border` is passed to |nvim_open_win()|; `nil` uses 'winborder', or
---- `'single'` when that is empty, since the title needs a border.
+--- `'rounded'` when that is empty, since the title needs a border.
+--- `backdrop` darkens the editor behind the window: it is the 'winblend' of
+--- a `SlidedeckBackdrop` window over it, from 0 (black) to 100 (no change).
+--- `false` shows no backdrop. Blending needs 'termguicolors'.
+--- `padding` is the space between the border and the slide: `row` lines at
+--- the top and bottom, `col` columns at the left and right. The border and
+--- title are on a window of their own, with the slide's window inside.
+---
+--- Default values:
+---@eval return MiniDoc.afterlines_to_code(MiniDoc.current.eval_section)
 Slidedeck.config = {
   -- Markdown file to present; nil for the current buffer's file
   file = nil,
@@ -124,11 +159,18 @@ Slidedeck.config = {
     close = { 'q', '<Esc>' },
   },
 
-  -- Size and border of the floating window
+  -- Blank lines shown below every heading, on top of those in the file
+  heading_gap = 1,
+
+  -- Size, border and backdrop of the floating window
   window = {
     width = 0.8,
     height = 0.8,
     border = nil,
+    -- Blend of the backdrop darkening the editor: lower is darker
+    backdrop = 30,
+    -- Space between the border and the slide
+    padding = { row = 1, col = 2 },
   },
 }
 --minidoc_afterlines_end
@@ -163,8 +205,18 @@ Slidedeck.setup = function(config)
     callback = function()
       if not Slidedeck.is_open() then return end
       vim.api.nvim_win_set_config(H.state.win, H.win_config())
-      H.layout()
+      if H.is_valid(H.state.frame) then
+        vim.api.nvim_win_set_config(H.state.frame, H.frame_config())
+      end
+      if H.is_valid(H.state.backdrop) then
+        vim.api.nvim_win_set_config(H.state.backdrop, H.backdrop_config())
+      end
     end,
+  })
+  vim.api.nvim_create_autocmd('ColorScheme', {
+    group = group,
+    desc = 'Set the Slidedeck highlight groups again',
+    callback = H.set_hl,
   })
 end
 
@@ -183,7 +235,7 @@ Slidedeck.open = function(file)
     H.notify('no file to present', 'WARN')
     return false
   end
-  local slides = H.read_slides(file)
+  local slides, title = H.read_slides(file)
   if not slides or #slides == 0 then
     H.notify(('no slides in %s'):format(vim.fn.fnamemodify(file, ':~')), 'WARN')
     return false
@@ -191,15 +243,32 @@ Slidedeck.open = function(file)
 
   local state = H.state
   if file ~= state.file then state.index = 1 end
-  state.file, state.slides = file, slides
+  state.file, state.slides, state.title = file, slides, title
   state.index = math.min(math.max(state.index, 1), #slides)
 
   H.ensure_buf()
   if Slidedeck.is_open() then
     vim.api.nvim_set_current_win(state.win)
   else
+    H.set_hl()
+    H.open_backdrop()
+    H.open_frame()
     state.win = vim.api.nvim_open_win(state.buf, true, H.win_config())
     H.style_win(state.win)
+    -- The frame and backdrop go with the window, however it is closed
+    vim.api.nvim_create_autocmd('WinClosed', {
+      pattern = tostring(state.win),
+      once = true,
+      callback = function()
+        -- Not those of a window opened again by then
+        local frame, backdrop = state.frame, state.backdrop
+        vim.schedule(function()
+          if state.frame == frame and state.backdrop == backdrop then
+            H.close_extras()
+          end
+        end)
+      end,
+    })
   end
   H.render()
   return true
@@ -210,6 +279,7 @@ end
 Slidedeck.close = function()
   if Slidedeck.is_open() then vim.api.nvim_win_close(H.state.win, true) end
   H.state.win = nil
+  H.close_extras()
 end
 
 --- Closes the window when it is open, and opens it otherwise.
@@ -245,15 +315,17 @@ Slidedeck.go = function(index)
 end
 
 --- The presentation as it stands, for a statusline or scripts.
----@return table|nil state `{ file, slides, index }`: the file, its slides
----   as read last, and the current slide's index. Each slide is
----   `{ title, lines, center }`: its heading text (`''` without one), its
----   lines, and whether it is centered. Nil before anything was opened.
+---@return table|nil state `{ file, title, slides, index }`: the file, the
+---   `title` of its front matter (nil without one), its slides as read
+---   last, and the current slide's index. Each slide is
+---   `{ title, lines }`: its heading text (`''` without one) and its
+---   lines. Nil before anything was opened.
 Slidedeck.get_state = function()
   if not H.state.file then return nil end
   local state = H.state
   return {
     file = state.file,
+    title = state.title,
     slides = vim.deepcopy(state.slides),
     index = state.index,
   }
@@ -264,7 +336,19 @@ end
 H.default_config = vim.deepcopy(Slidedeck.config)
 
 -- The file and slide survive closing the window; the buffer does not
-H.state = { file = nil, slides = {}, index = 1, buf = nil, win = nil }
+H.state = {
+  file = nil,
+  slides = {},
+  index = 1,
+  -- Title from the front matter
+  title = nil,
+  buf = nil,
+  -- The slide's window, the window around it with the border, and the
+  -- backdrop over the editor
+  win = nil,
+  frame = nil,
+  backdrop = nil,
+}
 
 H.ns = vim.api.nvim_create_namespace('Slidedeck')
 
@@ -296,7 +380,43 @@ end
 H.read_slides = function(file)
   local ok, lines = pcall(vim.fn.readfile, file)
   if not ok then return nil end
-  return H.split(lines)
+  local title, body = H.front_matter(lines)
+  return H.split(body), title
+end
+
+--- Splits off front matter: a first line `---`, up to the next `---` or
+--- `...` line.
+---@param lines string[]
+---@return string|nil title Its `title`, nil without one.
+---@return string[] body The lines after it, or all lines without it.
+H.front_matter = function(lines)
+  if not (lines[1] or ''):find('^%-%-%-%s*$') then return nil, lines end
+  local close
+  for i = 2, #lines do
+    if lines[i]:find('^%-%-%-%s*$') or lines[i]:find('^%.%.%.%s*$') then
+      close = i
+      break
+    end
+  end
+  if not close then return nil, lines end
+
+  local title
+  for i = 2, close - 1 do
+    local value = lines[i]:match('^title:%s*(.-)%s*$')
+    if value then title = value end
+  end
+  if title then
+    local double = title:match('^"(.*)"$')
+    local single = title:match("^'(.*)'$")
+    if double then
+      title = double:gsub('\\"', '"')
+    elseif single then
+      title = single:gsub("''", "'")
+    end
+    -- A block scalar such as `>` or `|` is not read
+    if title == '' or title:find('^[>|]') then title = nil end
+  end
+  return title, vim.list_slice(lines, close + 1)
 end
 
 --- The heading level (1 or 2) of a line that starts a slide, else nil.
@@ -307,11 +427,23 @@ H.slide_heading = function(line)
   return hashes and #hashes or nil
 end
 
+--- The fence a code block is open with after `line`, or nil outside one.
+---@param fence string|nil The open fence before `line`, e.g. '```'.
+---@param line string
+---@return string|nil
+H.next_fence = function(fence, line)
+  local marker = line:match('^ ? ? ?(```+)') or line:match('^ ? ? ?(~~~+)')
+  if not marker then return fence end
+  if not fence then return marker end
+  if marker:sub(1, 1) == fence:sub(1, 1) and #marker >= #fence then return nil end
+  return fence
+end
+
 --- Splits a file's lines into slides at level 1 and 2 headings.
 ---@param lines string[]
----@return table[] slides `{ title, lines, center }` each.
+---@return table[] slides `{ title, lines }` each.
 H.split = function(lines)
-  local slides, current = {}, { title = '', lines = {}, center = false }
+  local slides, current = {}, { title = '', lines = {} }
   local fence = nil
 
   local finish = function()
@@ -330,21 +462,13 @@ H.split = function(lines)
   end
 
   for _, line in ipairs(lines) do
-    local marker = line:match('^ ? ? ?(```+)') or line:match('^ ? ? ?(~~~+)')
-    local level = not fence and H.slide_heading(line)
-    if level then
+    if not fence and H.slide_heading(line) then
       finish()
       local title = line:gsub('^%s*#+%s*', ''):gsub('%s+#+%s*$', '')
-      current = { title = vim.trim(title), lines = {}, center = level == 1 }
+      current = { title = vim.trim(title), lines = {} }
     end
     table.insert(current.lines, line)
-    if marker then
-      if not fence then
-        fence = marker
-      elseif marker:sub(1, 1) == fence:sub(1, 1) and #marker >= #fence then
-        fence = nil
-      end
-    end
+    fence = H.next_fence(fence, line)
   end
   finish()
 
@@ -366,13 +490,66 @@ H.ensure_buf = function()
   local buf = vim.api.nvim_create_buf(false, true)
   vim.api.nvim_buf_set_name(buf, 'slidedeck://slides')
   vim.bo[buf].bufhidden = 'wipe'
+  vim.bo[buf].undolevels = -1
+  vim.bo[buf].modifiable = false
   vim.bo[buf].filetype = 'markdown'
   state.buf = buf
+  H.tune_renderers(buf)
+
+  -- Keys that would start Insert or Replace mode do nothing, instead of
+  -- giving E21 because the buffer is not 'modifiable'
+  for _, lhs in ipairs(H.edit_keys) do
+    vim.keymap.set(
+      { 'n', 'x' },
+      lhs,
+      '<Nop>',
+      { buffer = buf, desc = 'Slides cannot be edited' }
+    )
+  end
 
   local mappings = H.get_config().mappings
   H.map(buf, mappings.next, function() Slidedeck.next() end, 'Next slide')
   H.map(buf, mappings.prev, function() Slidedeck.prev() end, 'Previous slide')
   H.map(buf, mappings.close, Slidedeck.close, 'Close presentation')
+end
+
+-- Keys that start Insert or Replace mode
+H.edit_keys = {
+  'i',
+  'I',
+  'a',
+  'A',
+  'o',
+  'O',
+  's',
+  'S',
+  'c',
+  'C',
+  'R',
+  'gR',
+  'gi',
+  'gI',
+  '<Insert>',
+}
+
+--- Keeps Markdown renderers from showing the raw text of the cursor line in
+--- `buf`. Runs after the filetype is set, when they have attached.
+---
+--- render-markdown.nvim, for `buf` only: turns off its `anti_conceal`, and
+--- the fill around the language of a code block, which takes its color from
+--- the global `RenderMarkdownCode` and not from `SlidedeckCode`.
+---@param buf integer
+H.tune_renderers = function(buf)
+  local rm_state = package.loaded['render-markdown.state']
+  if type(rm_state) ~= 'table' or type(rm_state.get_config) ~= 'function' then
+    return
+  end
+  local ok, config = pcall(rm_state.get_config, buf)
+  if not ok or type(config) ~= 'table' then return end
+  if type(config.anti_conceal) == 'table' then
+    config.anti_conceal.enabled = false
+  end
+  if type(config.code) == 'table' then config.code.highlight_border = false end
 end
 
 --- Maps every key in `keys` (a key or a list of them) in `buf`.
@@ -392,26 +569,152 @@ H.size = function(value, total)
   return math.max(1, math.min(value, total - 2))
 end
 
---- Config for |nvim_open_win()|: centered in the editor.
+--- Config for the frame: the window with the border and title, centered in
+--- the editor.
 ---@return table
-H.win_config = function()
+H.frame_config = function()
   local window = H.get_config().window
   local lines = vim.o.lines - vim.o.cmdheight
   local width, height =
     H.size(window.width, vim.o.columns), H.size(window.height, lines)
-  return {
+  local config = {
     relative = 'editor',
     width = width,
     height = height,
     row = math.floor((lines - height) / 2) - 1,
     col = math.floor((vim.o.columns - width) / 2),
     border = H.border(),
-    title = H.title(),
-    title_pos = 'center',
+    style = 'minimal',
+    focusable = false,
+    zindex = 49,
+  }
+  if config.border ~= 'none' then
+    config.title, config.title_pos = H.title(), 'center'
+  end
+  return config
+end
+
+--- Config for the slide's window: inside the frame, less the padding.
+---@return table
+H.win_config = function()
+  local frame = H.frame_config()
+  local padding = H.get_config().window.padding or {}
+  local pad_row, pad_col = padding.row or 0, padding.col or 0
+  local edge = frame.border == 'none' and 0 or 1
+  local width = math.max(1, frame.width - 2 * pad_col)
+  local height = math.max(1, frame.height - 2 * pad_row)
+  return {
+    relative = 'editor',
+    width = width,
+    height = height,
+    row = frame.row + edge + math.floor((frame.height - height) / 2),
+    col = frame.col + edge + math.floor((frame.width - width) / 2),
+    border = 'none',
+    zindex = 50,
   }
 end
 
---- Border of the window. A float's title needs one, so 'single' when
+---@param win integer|nil
+---@return boolean
+H.is_valid = function(win) return win ~= nil and vim.api.nvim_win_is_valid(win) end
+
+--- Opens the frame, unless it is open.
+H.open_frame = function()
+  if H.is_valid(H.state.frame) then return end
+  local buf = vim.api.nvim_create_buf(false, true)
+  vim.bo[buf].bufhidden = 'wipe'
+  local win = vim.api.nvim_open_win(buf, false, H.frame_config())
+  vim.wo[win].winhighlight = H.winhighlight
+  vim.wo[win].fillchars = 'eob: '
+  H.state.frame = win
+end
+
+--- Closes the frame and the backdrop.
+H.close_extras = function()
+  for _, key in ipairs({ 'frame', 'backdrop' }) do
+    if H.is_valid(H.state[key]) then vim.api.nvim_win_close(H.state[key], true) end
+    H.state[key] = nil
+  end
+end
+
+--- Config for the backdrop: the whole editor, below the slides.
+---@return table
+H.backdrop_config = function()
+  return {
+    relative = 'editor',
+    row = 0,
+    col = 0,
+    width = vim.o.columns,
+    height = vim.o.lines,
+    style = 'minimal',
+    border = 'none',
+    focusable = false,
+    zindex = 45,
+  }
+end
+
+--- Opens the window that darkens the editor, unless `window.backdrop` is
+--- false or it is open.
+H.open_backdrop = function()
+  local blend = H.get_config().window.backdrop
+  if blend == false or blend == nil or H.is_valid(H.state.backdrop) then return end
+  local buf = vim.api.nvim_create_buf(false, true)
+  vim.bo[buf].bufhidden = 'wipe'
+  local win = vim.api.nvim_open_win(buf, false, H.backdrop_config())
+  vim.wo[win].winhighlight =
+    'Normal:SlidedeckBackdrop,NormalFloat:SlidedeckBackdrop,EndOfBuffer:SlidedeckBackdrop'
+  vim.wo[win].winblend = math.min(math.max(blend, 0), 100)
+  H.state.backdrop = win
+end
+
+--- Defines the highlight groups that are not defined. See |Slidedeck|.
+H.set_hl = function()
+  local get = function(name)
+    return vim.api.nvim_get_hl(0, { name = name, link = false })
+  end
+  local normal, border, title = get('Normal'), get('FloatBorder'), get('FloatTitle')
+  local set = function(name, hl)
+    hl.default = true
+    vim.api.nvim_set_hl(0, name, hl)
+  end
+  set('SlidedeckNormal', { link = 'Normal' })
+  set('SlidedeckBorder', {
+    fg = border.fg,
+    bg = normal.bg,
+    ctermfg = border.ctermfg,
+    ctermbg = normal.ctermbg,
+  })
+  set('SlidedeckTitle', {
+    fg = title.fg,
+    bg = normal.bg,
+    ctermfg = title.ctermfg,
+    ctermbg = normal.ctermbg,
+    bold = title.bold,
+  })
+  set('SlidedeckBackdrop', { bg = '#000000', ctermbg = 0 })
+  -- Code a little off the background, toward the text
+  local code = { bg = H.mix(normal.bg, normal.fg, 0.06) }
+  set('SlidedeckCode', vim.deepcopy(code))
+  set('SlidedeckCodeInline', code)
+end
+
+--- `amount` (0 to 1) of the way from color `from` to color `to`.
+---@param from integer|nil
+---@param to integer|nil
+---@param amount number
+---@return integer|nil Nil when either color is nil.
+H.mix = function(from, to, amount)
+  if not from or not to then return nil end
+  local channel = function(c, shift) return math.floor(c / 2 ^ shift) % 256 end
+  local result = 0
+  for _, shift in ipairs({ 16, 8, 0 }) do
+    local a, b = channel(from, shift), channel(to, shift)
+    result = result + math.floor(a + (b - a) * amount + 0.5) * 2 ^ shift
+  end
+  return result
+end
+
+--- Border of the window. A float's title needs one, so 'rounded' when
 --- neither the config nor 'winborder' sets one.
 ---@return string|string[]
 H.border = function()
@@ -420,113 +723,56 @@ H.border = function()
   if vim.o.winborder ~= '' and vim.o.winborder ~= 'none' then
     return vim.o.winborder
   end
-  return 'single'
+  return 'rounded'
 end
 
---- Window title: the file name and the slide's position, e.g.
---- ` talk.md  2/5 `.
+--- Window title: the front matter's title, else the file name, and the
+--- slide's position, e.g. ` talk.md  2/5 `.
 ---@return string
 H.title = function()
   local state = H.state
   if not state.file or #state.slides == 0 then return ' Presentation ' end
   return (' %s  %d/%d '):format(
-    vim.fs.basename(state.file),
+    state.title or vim.fs.basename(state.file),
     state.index,
     #state.slides
   )
 end
 
+-- Highlight groups of the slide's window and the frame
+H.winhighlight = table.concat({
+  'NormalFloat:SlidedeckNormal',
+  'FloatBorder:SlidedeckBorder',
+  'FloatTitle:SlidedeckTitle',
+  -- render-markdown.nvim's code backgrounds
+  'RenderMarkdownCode:SlidedeckCode',
+  'RenderMarkdownCodeBorder:SlidedeckCode',
+  'RenderMarkdownCodeInline:SlidedeckCodeInline',
+}, ',')
+
 H.style_win = function(win)
   vim.wo[win].winfixbuf = true
+  vim.wo[win].winhighlight = H.winhighlight
   vim.wo[win][0].conceallevel = 2
+  -- Keep markup concealed on the cursor line, in every mode
+  vim.wo[win][0].concealcursor = 'nvic'
   vim.wo[win][0].wrap = true
   vim.wo[win][0].linebreak = true
   vim.wo[win][0].number = false
   vim.wo[win][0].relativenumber = false
   vim.wo[win][0].signcolumn = 'no'
-end
-
---- Whether the shown slide is centered.
----@return boolean
-H.is_centered = function()
-  local slide = H.state.slides[H.state.index]
-  return slide ~= nil and slide.center
-end
-
---- Pads the shown slide to the middle of the window with virtual text, or
---- removes the padding when the slide is not centered.
-H.layout = function()
-  local state = H.state
-  vim.api.nvim_buf_clear_namespace(state.buf, H.ns, 0, -1)
-  local win = state.win
-  if not H.is_centered() then
-    return vim.api.nvim_win_call(
-      win,
-      function() vim.fn.winrestview({ topline = 1, topfill = 0 }) end
-    )
-  end
-
-  local width = vim.api.nvim_win_get_width(win)
-  local height = vim.api.nvim_win_get_height(win)
-  local lines = vim.api.nvim_buf_get_lines(state.buf, 0, -1, false)
-  local widths = vim.tbl_map(vim.fn.strdisplaywidth, lines)
-
-  -- A fenced code block is padded by its widest line, so it stays aligned
-  local pad_width, block_start = {}, nil
-  for i, line in ipairs(lines) do
-    pad_width[i] = widths[i]
-    if line:find('^%s*```') or line:find('^%s*~~~') then
-      if block_start then
-        local widest = math.max(unpack(widths, block_start, i))
-        for j = block_start, i do
-          pad_width[j] = widest
-        end
-        block_start = nil
-      else
-        block_start = i
-      end
-    end
-  end
-
-  local rows = 0
-  for i, w in ipairs(widths) do
-    rows = rows + math.max(1, math.ceil(w / width))
-    local pad = math.floor((width - pad_width[i]) / 2)
-    if w > 0 and pad > 0 then
-      vim.api.nvim_buf_set_extmark(state.buf, H.ns, i - 1, 0, {
-        virt_text = { { string.rep(' ', pad) } },
-        virt_text_pos = 'inline',
-        right_gravity = false,
-      })
-    end
-  end
-
-  local fill = math.floor((height - rows) / 2)
-  if fill > 0 then
-    local virt_lines = {}
-    for _ = 1, fill do
-      virt_lines[#virt_lines + 1] = { { '' } }
-    end
-    vim.api.nvim_buf_set_extmark(
-      state.buf,
-      H.ns,
-      0,
-      0,
-      { virt_lines = virt_lines, virt_lines_above = true }
-    )
-  end
-  vim.api.nvim_win_call(
-    win,
-    function() vim.fn.winrestview({ topline = 1, topfill = math.max(fill, 0) }) end
-  )
+  -- No `~` below the end of a slide
+  vim.wo[win][0].fillchars = 'eob: '
 end
 
 --- Reads the file again, then shows the current slide, kept within the
 --- slides. Keeps the slides read last when the file cannot be read now.
 H.show = function()
   local state = H.state
-  local slides = H.read_slides(state.file)
-  if slides and #slides > 0 then state.slides = slides end
+  local slides, title = H.read_slides(state.file)
+  if slides and #slides > 0 then
+    state.slides, state.title = slides, title
+  end
   state.index = math.min(math.max(state.index, 1), #state.slides)
   H.render()
 end
@@ -541,9 +787,39 @@ H.render = function()
   vim.bo[state.buf].modifiable = false
   vim.bo[state.buf].modified = false
 
-  vim.api.nvim_win_set_config(state.win, { title = H.title(), title_pos = 'center' })
+  if H.is_valid(state.frame) and H.frame_config().title then
+    vim.api.nvim_win_set_config(
+      state.frame,
+      { title = H.title(), title_pos = 'center' }
+    )
+  end
   vim.api.nvim_win_set_cursor(state.win, { 1, 0 })
-  H.layout()
+  H.space_headings()
+  vim.api.nvim_win_call(
+    state.win,
+    function() vim.fn.winrestview({ topline = 1, topfill = 0 }) end
+  )
+end
+
+--- Shows `heading_gap` blank virtual lines below each heading of the slide.
+H.space_headings = function()
+  local buf = H.state.buf
+  vim.api.nvim_buf_clear_namespace(buf, H.ns, 0, -1)
+  local gap = H.get_config().heading_gap or 0
+  if gap <= 0 then return end
+
+  local virt_lines = {}
+  for _ = 1, gap do
+    virt_lines[#virt_lines + 1] = { { '' } }
+  end
+  local fence = nil
+  for i, line in ipairs(vim.api.nvim_buf_get_lines(buf, 0, -1, false)) do
+    local hashes = line:match('^ ? ? ?(#+)%s') or line:match('^ ? ? ?(#+)$')
+    if not fence and hashes and #hashes <= 6 then
+      vim.api.nvim_buf_set_extmark(buf, H.ns, i - 1, 0, { virt_lines = virt_lines })
+    end
+    fence = H.next_fence(fence, line)
+  end
 end
 
 --- @private exported for 'tests/test_slidedeck.lua'

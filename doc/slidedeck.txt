@@ -12,8 +12,8 @@ Features:
 - Every level 1 or level 2 heading (`# Title`, `## Section`) starts a new
   slide. See |Slidedeck-slides|.
 
-- A slide that starts with a level 1 heading is centered in the window;
-  every other slide is shown as written, from the top left.
+- Slides are shown as written, from the top left, in a buffer that
+  cannot be edited.
 
 - Move with `l` / `<Right>` and `h` / `<Left>`, with a count to skip.
   Close with `q` / `<Esc>`. See |Slidedeck.config|.
@@ -25,7 +25,9 @@ Features:
 
 - Slides use the `markdown` filetype, so its syntax or tree-sitter
   highlighting, and any Markdown renderer you have, apply. Markup is
-  concealed ('conceallevel' 2).
+  concealed ('conceallevel' 2), on the cursor line too; with
+  render-markdown.nvim, its `anti_conceal` and the fill around a code
+  block's language are turned off for the slides.
 
 # Dependencies ~
 
@@ -59,8 +61,21 @@ are mapped for its buffer only.
 
 # Highlight groups ~
 
-The window uses `NormalFloat` and `FloatBorder`, and its title
-`FloatTitle`, like any float.
+Each group is set only when it is not defined, so a color scheme or your
+config can change it.
+
+- `SlidedeckNormal` - the slides. Default: linked to `Normal`, so the
+  window has the editor's background instead of the float's.
+- `SlidedeckBorder` - the border: the foreground of `FloatBorder` on the
+  background of `Normal`.
+- `SlidedeckTitle` - the title: the foreground of `FloatTitle` on the
+  background of `Normal`.
+- `SlidedeckCode`, `SlidedeckCodeInline` - the background of code blocks
+  and inline code drawn by render-markdown.nvim, in place of its
+  `RenderMarkdownCode` and `RenderMarkdownCodeInline`. Default: the
+  background of `Normal`, 6% of the way to its foreground.
+- `SlidedeckBackdrop` - the backdrop that darkens the editor behind the
+  window. Default: black. See `window.backdrop` in |Slidedeck.config|.
 
 ------------------------------------------------------------------------------
                                                               *Slidedeck-slides*
@@ -82,26 +97,84 @@ slide. Lines in fenced code blocks are never headings. >markdown
 
   Still the "Why" slide.
 <
-This is two slides: "Slidedeck", centered, and "Why", shown as written.
+This is two slides: "Slidedeck" and "Why".
+
+Front matter at the top of the file, between two `---` lines, is not a
+slide. Its `title` is the window's title; without one, the file's name
+is. >markdown
+
+  ---
+  title: Markdown files as slides
+  ---
+
+  # Slidedeck
+<
+Only `title` is read, as one line: plain, or in single or double quotes.
 
 Text before the first heading is a slide of its own, unless it is blank.
 Blank lines at the start and end of a slide are left out.
 
-Centering centers each line across the window, and the whole slide up and
-down when it fits. A fenced code block moves as one, so its lines stay
-aligned. Centering pads lines with virtual text, so the buffer keeps the
-slide as written. Widths are measured before Markdown is concealed, so a
-line with concealed markup sits a little left of center.
+The slide's buffer is not 'modifiable', and the keys that start Insert
+or Replace mode do nothing in it, so a slide cannot be edited by
+accident. Edit the file instead: it is read again on every move.
 
 ------------------------------------------------------------------------------
                                                               *Slidedeck.config*
                                `Slidedeck.config`
 Module config
 
-Default values:
-MINIDOC ERROR. Parsing Lua code gave the following error:
-[string "return MiniDoc.afterlines_to_code(MiniDoc.cur..."]:3: '<eof>' expected near '#'
+# Options ~
 
+`file` - Markdown file to present when |Slidedeck.open()| gets
+none. `nil` means the current buffer's file at the time of opening (the
+file presented last, when that is the presentation window).
+
+`mappings` - keys in the presentation window, each a key or a list of
+keys. `next` and `prev` take a count. Use an empty list to map nothing.
+
+`heading_gap` - number of blank lines shown below every heading (`#` to
+`######`, outside code blocks), on top of the blank lines in the file. They
+are virtual lines, so the slide's text stays as written. `0` adds none.
+
+`window` - size and border of the float. `width` and `height` are a
+fraction of the editor when at most 1, and columns or lines otherwise.
+`border` is passed to |nvim_open_win()|; `nil` uses 'winborder', or
+`'rounded'` when that is empty, since the title needs a border.
+`backdrop` darkens the editor behind the window: it is the 'winblend' of
+a `SlidedeckBackdrop` window over it, from 0 (black) to 100 (no change).
+`false` shows no backdrop. Blending needs 'termguicolors'.
+`padding` is the space between the border and the slide: `row` lines at
+the top and bottom, `col` columns at the left and right. The border and
+title are on a window of their own, with the slide's window inside.
+
+Default values:
+>lua
+  Slidedeck.config = {
+    -- Markdown file to present; nil for the current buffer's file
+    file = nil,
+
+    -- Keys in the presentation window
+    mappings = {
+      next = { 'l', '<Right>' },
+      prev = { 'h', '<Left>' },
+      close = { 'q', '<Esc>' },
+    },
+
+    -- Blank lines shown below every heading, on top of those in the file
+    heading_gap = 1,
+
+    -- Size, border and backdrop of the floating window
+    window = {
+      width = 0.8,
+      height = 0.8,
+      border = nil,
+      -- Blend of the backdrop darkening the editor: lower is darker
+      backdrop = 30,
+      -- Space between the border and the slide
+      padding = { row = 1, col = 2 },
+    },
+  }
+<
 ------------------------------------------------------------------------------
                                                              *Slidedeck.setup()*
                           `Slidedeck.setup`({config})
@@ -180,10 +253,11 @@ Parameters ~
                             `Slidedeck.get_state`()
 The presentation as it stands, for a statusline or scripts.
 Return ~
-`(table|nil)` state `{ file, slides, index }`: the file, its slides
-  as read last, and the current slide's index. Each slide is
-  `{ title, lines, center }`: its heading text (`''` without one), its
-  lines, and whether it is centered. Nil before anything was opened.
+`(table|nil)` state `{ file, title, slides, index }`: the file, the
+  `title` of its front matter (nil without one), its slides as read
+  last, and the current slide's index. Each slide is
+  `{ title, lines }`: its heading text (`''` without one) and its
+  lines. Nil before anything was opened.
 
 
  vim:tw=78:ts=8:noet:ft=help:norl:

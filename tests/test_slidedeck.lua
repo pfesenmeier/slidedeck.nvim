@@ -40,9 +40,12 @@ end
 local open = function(file) return child.lua_get([[Slidedeck.open(...)]], { file }) end
 local index = function() return child.lua_get([[Slidedeck.get_state().index]]) end
 local is_open = function() return child.lua_get([[Slidedeck.is_open()]]) end
+local frame_config = function()
+  return child.lua_get([[vim.api.nvim_win_get_config(Slidedeck.H.state.frame)]])
+end
 local title = function()
   local t =
-    child.lua_get([[vim.api.nvim_win_get_config(Slidedeck.H.state.win).title]])
+    child.lua_get([[vim.api.nvim_win_get_config(Slidedeck.H.state.frame).title]])
   -- a title is a list of { text, hl } chunks
   return t[1][1]
 end
@@ -134,29 +137,29 @@ end
 
 T['slides']['split at level 1 and 2 headings'] = function()
   eq(split({ '# A', 'a', '## B', '### b', 'b', '# C' }), {
-    { title = 'A', lines = { '# A', 'a' }, center = true },
-    { title = 'B', lines = { '## B', '### b', 'b' }, center = false },
-    { title = 'C', lines = { '# C' }, center = true },
+    { title = 'A', lines = { '# A', 'a' } },
+    { title = 'B', lines = { '## B', '### b', 'b' } },
+    { title = 'C', lines = { '# C' } },
   })
 end
 
 T['slides']['trim blank lines and skip blank ones'] = function()
   eq(split({ '', '', '# A', '', 'a', '', '', '## B', '' }), {
-    { title = 'A', lines = { '# A', '', 'a' }, center = true },
-    { title = 'B', lines = { '## B' }, center = false },
+    { title = 'A', lines = { '# A', '', 'a' } },
+    { title = 'B', lines = { '## B' } },
   })
 end
 
 T['slides']['keep text before the first heading'] = function()
   eq(split({ 'intro', '', '## B' }), {
-    { title = '', lines = { 'intro' }, center = false },
-    { title = 'B', lines = { '## B' }, center = false },
+    { title = '', lines = { 'intro' } },
+    { title = 'B', lines = { '## B' } },
   })
 end
 
 T['slides']['ignore headings in code blocks'] = function()
   local lines = { '## A', '```sh', '# comment', '~~~', '## not', '```', 'after' }
-  eq(split(lines), { { title = 'A', lines = lines, center = false } })
+  eq(split(lines), { { title = 'A', lines = lines } })
 end
 
 T['slides']['need a space after the hashes'] = function()
@@ -170,6 +173,60 @@ T['slides']['are in get_state()'] = function()
   eq(#state.slides, 3)
   eq(state.slides[2].title, 'Middle')
   eq(state.index, 1)
+end
+
+T['front matter'] = new_set()
+
+local front_matter = function(lines)
+  return child.lua_get('{ Slidedeck.H.front_matter(...) }', { lines })
+end
+
+T['front matter']['is not a slide, and gives the title'] = function()
+  local file = new_deck({
+    '---',
+    'title: My talk',
+    '# not a slide',
+    '---',
+    '',
+    '# Intro',
+    '## End',
+  })
+  open(file)
+  eq(child.lua_get('#Slidedeck.get_state().slides'), 2)
+  eq(child.get_lines(), { '# Intro' })
+  eq(title(), ' My talk  1/2 ')
+  eq(child.lua_get('Slidedeck.get_state().title'), 'My talk')
+end
+
+T['front matter']['falls back to the file name'] = function()
+  open(new_deck({ '---', 'author: me', '---', '# Intro' }))
+  eq(title(), ' talk.md  1/1 ')
+  eq(child.lua_get('Slidedeck.get_state().title'), vim.NIL)
+end
+
+T['front matter']['reads quoted titles'] = function()
+  eq(front_matter({ '---', 'title: "Hi: \\"you\\""', '---' })[1], 'Hi: "you"')
+  eq(front_matter({ '---', "title: 'It''s'", '---' })[1], "It's")
+  eq(front_matter({ '---', 'title:   spaced  ', '...' })[1], 'spaced')
+  eq(front_matter({ '---', 'title: >', '  folded', '---' })[1], vim.NIL)
+end
+
+T['front matter']['needs to open and close the file'] = function()
+  -- not on the first line
+  eq(
+    front_matter({ '', '---', 'title: x', '---' }),
+    { vim.NIL, { '', '---', 'title: x', '---' } }
+  )
+  -- never closed
+  eq(front_matter({ '---', 'title: x' }), { vim.NIL, { '---', 'title: x' } })
+end
+
+T['front matter']['follows edits to the file'] = function()
+  local file = new_deck({ '---', 'title: Old', '---', '# A', '# B' })
+  open(file)
+  vim.fn.writefile({ '---', 'title: New', '---', '# A', '# B' }, file)
+  child.type_keys('l')
+  eq(title(), ' New  2/2 ')
 end
 
 T['navigation'] = new_set()
@@ -301,92 +358,251 @@ T['window'] = new_set()
 T['window']['sizes itself from the config'] = function()
   setup({ window = { width = 30, height = 10 } })
   open(default_deck())
+  eq({ frame_config().width, frame_config().height }, { 30, 10 })
+  -- the slide is inside, less the padding
   local config = child.api.nvim_win_get_config(0)
-  eq(config.width, 30)
-  eq(config.height, 10)
+  eq({ config.width, config.height }, { 26, 8 })
+end
+
+T['window']['pads the slide inside the border'] = function()
+  setup({ window = { width = 40, height = 20, padding = { row = 2, col = 5 } } })
+  open(default_deck())
+  local frame, win = frame_config(), child.api.nvim_win_get_config(0)
+  eq({ win.width, win.height }, { 30, 16 })
+  -- one more for the border
+  eq(win.row - frame.row, 1 + 2)
+  eq(win.col - frame.col, 1 + 5)
+  eq(win.border, 'none')
+  eq(frame.focusable, false)
+  eq(frame.zindex < win.zindex, true)
+end
+
+T['window']['padding of 0 fills the frame'] = function()
+  setup({ window = { width = 40, height = 20, padding = { row = 0, col = 0 } } })
+  open(default_deck())
+  eq(child.api.nvim_win_get_config(0).width, 40)
+end
+
+T['window']['the frame goes with the window'] = function()
+  open(default_deck())
+  local frame = child.lua_get('Slidedeck.H.state.frame')
+  child.type_keys('q')
+  eq(child.api.nvim_win_is_valid(frame), false)
+  open(default_deck())
+  frame = child.lua_get('Slidedeck.H.state.frame')
+  child.cmd('close')
+  child.poke_eventloop()
+  eq(child.api.nvim_win_is_valid(frame), false)
 end
 
 T['window']['takes fractions of the editor'] = function()
   setup({ window = { width = 0.5, height = 0.5 } })
   open(default_deck())
-  local config = child.api.nvim_win_get_config(0)
-  eq(config.width, math.floor(child.o.columns * 0.5))
+  eq(frame_config().width, math.floor(child.o.columns * 0.5))
 end
 
-T['window']['has a border even without winborder'] = function()
+T['window']['has rounded corners without winborder'] = function()
   child.o.winborder = ''
   open(default_deck())
-  eq(type(child.api.nvim_win_get_config(0).border), 'table')
+  eq(frame_config().border[1], '╭')
 end
 
-T['centering'] = new_set()
+T['window']['follows winborder, then the config'] = function()
+  child.o.winborder = 'double'
+  open(default_deck())
+  eq(frame_config().border[1], '╔')
+  child.lua('Slidedeck.close()')
+  setup({ window = { border = 'single' } })
+  open(default_deck())
+  eq(frame_config().border[1], '┌')
+end
 
---- Inline padding per buffer line (0 for none) and the filler lines above
---- the first line.
-local layout = function()
+T['editing'] = new_set()
+
+T['editing']['the keys that start Insert mode do nothing'] = function()
+  open(default_deck())
+  for _, key in ipairs({
+    'i',
+    'a',
+    'A',
+    'o',
+    'O',
+    's',
+    'S',
+    'C',
+    'R',
+    'gi',
+    '<Insert>',
+  }) do
+    child.type_keys(key)
+    eq(child.fn.mode(), 'n')
+  end
+  child.type_keys('v', 'c')
+  eq(child.fn.mode(), 'v')
+  child.type_keys('<C-c>')
+  eq(child.get_lines(), { '# Intro', '', 'Hello' })
+end
+
+T['editing']['changes are refused'] = function()
+  open(default_deck())
+  -- moving redraws without W10 or other messages
+  child.cmd('messages clear')
+  child.type_keys('l', 'h')
+  eq(child.cmd_capture('messages'), '')
+  child.lua([[_G.ok = pcall(vim.cmd, 'normal! ddx')]])
+  eq(child.lua_get('_G.ok'), false)
+  eq(child.get_lines(), { '# Intro', '', 'Hello' })
+  eq(child.bo.modifiable, false)
+end
+
+T['editing']['markup stays concealed on the cursor line'] = function()
+  open(default_deck())
+  eq(child.wo.conceallevel, 2)
+  eq(child.wo.concealcursor, 'nvic')
+end
+
+T['editing']['tunes render-markdown.nvim for the slides only'] = function()
+  child.lua([[
+    _G.configs = {}
+    package.loaded['render-markdown.state'] = {
+      get_config = function(buf)
+        _G.configs[buf] = _G.configs[buf]
+          or { anti_conceal = { enabled = true }, code = { highlight_border = 'X' } }
+        return _G.configs[buf]
+      end,
+    }
+  ]])
+  child.cmd('edit ' .. vim.fn.fnameescape(default_deck()))
+  local other = child.api.nvim_get_current_buf()
+  child.lua('_G.configs[...] = { anti_conceal = { enabled = true } }', { other })
+  open()
+  local buf = child.api.nvim_get_current_buf()
+  eq(child.lua_get('_G.configs[...].anti_conceal.enabled', { buf }), false)
+  eq(child.lua_get('_G.configs[...].code.highlight_border', { buf }), false)
+  -- other buffers keep theirs
+  eq(child.lua_get('_G.configs[...].anti_conceal.enabled', { other }), true)
+end
+
+--- Blank virtual lines below each buffer line, by line number.
+local gaps = function()
   return child.lua([[
     local H = Slidedeck.H
-    local pads, fill = {}, 0
-    for i = 1, vim.api.nvim_buf_line_count(H.state.buf) do
-      pads[i] = 0
+    local gaps = {}
+    for _, m in ipairs(vim.api.nvim_buf_get_extmarks(H.state.buf, H.ns, 0, -1, { details = true })) do
+      gaps[tostring(m[2] + 1)] = #m[4].virt_lines
     end
-    local marks = vim.api.nvim_buf_get_extmarks(H.state.buf, H.ns, 0, -1, { details = true })
-    for _, m in ipairs(marks) do
-      local d = m[4]
-      if d.virt_text then pads[m[2] + 1] = #d.virt_text[1][1] end
-      if d.virt_lines then fill = #d.virt_lines end
-    end
-    return { pads = pads, fill = fill }
+    return gaps
   ]])
 end
 
-local center_deck = function(lines)
-  setup({ window = { width = 40, height = 20 } })
-  return new_deck(lines)
+T['window']['spaces out headings'] = function()
+  open(new_deck({ '## A', 'a', '### B', '```sh', '# comment', '```', '####### no' }))
+  eq(gaps(), { ['1'] = 1, ['3'] = 1 })
+  eq(child.get_lines()[1], '## A')
 end
 
-T['centering']['an h1 slide is centered, line by line and as a whole'] = function()
-  open(center_deck({ '# Hi', '', 'Hello there' }))
-  local width = child.api.nvim_win_get_width(0)
-  local height = child.api.nvim_win_get_height(0)
-  eq(layout(), {
-    pads = { math.floor((width - 4) / 2), 0, math.floor((width - 11) / 2) },
-    fill = math.floor((height - 3) / 2),
-  })
-  eq(child.fn.winsaveview().topfill, math.floor((height - 3) / 2))
+T['window']['takes heading_gap from the config'] = function()
+  setup({ heading_gap = 2 })
+  open(new_deck({ '# A', 'a' }))
+  eq(gaps(), { ['1'] = 2 })
+  setup({ heading_gap = 0 })
+  child.lua('Slidedeck.go(1)')
+  eq(gaps(), vim.empty_dict())
 end
 
-T['centering']['keeps a code block aligned'] = function()
-  open(center_deck({ '# Code', '```lua', 'local x = 1', 'x = x + 100', '```' }))
-  local width = child.api.nvim_win_get_width(0)
-  local pad = math.floor((width - 11) / 2)
-  eq(layout().pads, { math.floor((width - 6) / 2), pad, pad, pad, pad })
+T['window']['hides the end-of-buffer tildes'] = function()
+  open(default_deck())
+  eq(child.wo.fillchars:find('eob: ') ~= nil, true)
 end
 
-T['centering']['other slides are shown as written'] = function()
-  open(center_deck({ 'intro', '## Hi', 'text' }))
-  eq(layout(), { pads = { 0 }, fill = 0 })
-  child.type_keys('l')
-  eq(layout(), { pads = { 0, 0 }, fill = 0 })
+local backdrop = function() return child.lua_get('Slidedeck.H.state.backdrop') end
+local win_valid = function(win) return child.api.nvim_win_is_valid(win) end
+
+T['window']['darkens the editor with a backdrop'] = function()
+  open(default_deck())
+  local win = backdrop()
+  eq(win_valid(win), true)
+  eq(child.api.nvim_win_get_option(win, 'winblend'), 30)
+  eq(child.api.nvim_win_get_config(win).focusable, false)
+  eq(child.api.nvim_win_get_config(win).width, child.o.columns)
+  eq(
+    child.api.nvim_win_get_config(win).zindex
+      < child.api.nvim_win_get_config(0).zindex,
+    true
+  )
+  helpers.expect.match(
+    child.api.nvim_win_get_option(win, 'winhighlight'),
+    'SlidedeckBackdrop'
+  )
+  child.type_keys('q')
+  eq(win_valid(win), false)
 end
 
-T['centering']['moving between slides centers each anew'] = function()
-  open(center_deck({ '# Hi', '## There', '# Again' }))
-  eq(layout().pads[1] > 0, true)
-  child.type_keys('l')
-  eq(layout(), { pads = { 0 }, fill = 0 })
-  child.type_keys('l')
-  eq(layout().pads[1] > 0, true)
+T['window']['closes the backdrop with :close too'] = function()
+  open(default_deck())
+  local win = backdrop()
+  child.cmd('close')
+  child.poke_eventloop()
+  eq(win_valid(win), false)
+  -- toggling quickly keeps the new backdrop
+  child.lua(
+    'Slidedeck.toggle(...); Slidedeck.toggle(); Slidedeck.toggle(...)',
+    { default_deck() }
+  )
+  child.poke_eventloop()
+  eq(win_valid(backdrop()), true)
 end
 
-T['centering']['follows a resize'] = function()
+T['window']['backdrop = false shows none'] = function()
+  setup({ window = { backdrop = false } })
+  open(default_deck())
+  eq(backdrop(), vim.NIL)
+  -- the editor's, the frame and the slide's
+  eq(#child.api.nvim_list_wins(), 3)
+end
+
+T['window']['uses the editor background'] = function()
+  open(default_deck())
+  helpers.expect.match(child.wo.winhighlight, 'NormalFloat:SlidedeckNormal')
+  local hl = function(name)
+    return child.api.nvim_get_hl(0, { name = name, link = false })
+  end
+  eq(hl('SlidedeckNormal').bg, hl('Normal').bg)
+  eq(hl('SlidedeckBorder').bg, hl('Normal').bg)
+  eq(hl('SlidedeckBorder').fg, hl('FloatBorder').fg)
+end
+
+T['window']['tones down code backgrounds'] = function()
+  child.api.nvim_set_hl(0, 'Normal', { fg = '#ffffff', bg = '#000000' })
+  open(default_deck())
+  helpers.expect.match(child.wo.winhighlight, 'RenderMarkdownCode:SlidedeckCode')
+  helpers.expect.match(
+    child.wo.winhighlight,
+    'RenderMarkdownCodeInline:SlidedeckCodeInline'
+  )
+  -- 6% of 255 is 15
+  eq(child.api.nvim_get_hl(0, { name = 'SlidedeckCode' }).bg, 0x0f0f0f)
+  eq(child.api.nvim_get_hl(0, { name = 'SlidedeckCodeInline' }).bg, 0x0f0f0f)
+end
+
+T['window']['mixes colors'] = function()
+  eq(child.lua_get('Slidedeck.H.mix(0x000000, 0xff8000, 0.5)'), 0x804000)
+  eq(child.lua_get('Slidedeck.H.mix(nil, 0xffffff, 0.5)'), vim.NIL)
+end
+
+T['window']['keeps highlight groups set by the user'] = function()
+  child.api.nvim_set_hl(0, 'SlidedeckNormal', { bg = '#123456' })
+  open(default_deck())
+  eq(child.api.nvim_get_hl(0, { name = 'SlidedeckNormal' }).bg, 0x123456)
+end
+
+T['window']['follows a resize'] = function()
   setup({ window = { width = 0.5, height = 0.5 } })
-  open(new_deck({ '# Hi' }))
-  local before = layout().pads[1]
+  open(default_deck())
   child.o.columns = child.o.columns + 40
   child.api.nvim_exec_autocmds('VimResized', {})
-  eq(layout().pads[1], math.floor((child.api.nvim_win_get_width(0) - 4) / 2))
-  eq(layout().pads[1] > before, true)
+  eq(frame_config().width, math.floor(child.o.columns * 0.5))
+  eq(child.api.nvim_win_get_width(0), math.floor(child.o.columns * 0.5) - 4)
 end
 
 return T
