@@ -118,18 +118,31 @@ T['open()']['warns and opens nothing without slides'] = function()
   helpers.expect.match(child.lua_get('_G.notes[1]'), 'no slides')
 end
 
-T['open()']['uses `file` from the config, then the current buffer'] = function()
+T['open()']['without a file, opens the last one, then `file` from the config'] = function()
   local file = default_deck()
   setup({ file = file })
   open()
   eq(child.lua_get('Slidedeck.get_state().file'), file)
-
   child.lua('Slidedeck.close()')
-  setup()
+
   local other = default_deck()
-  child.cmd('edit ' .. vim.fn.fnameescape(other))
+  open(other)
+  child.lua('Slidedeck.close()')
+  -- not the current buffer's file
+  child.cmd('edit ' .. vim.fn.fnameescape(default_deck()))
   open()
   eq(child.lua_get('Slidedeck.get_state().file'), other)
+end
+
+T['open()']['without a file to present, warns how to start'] = function()
+  child.lua([[
+    _G.notes = {}
+    vim.notify = function(msg) table.insert(_G.notes, msg) end
+  ]])
+  child.cmd('edit ' .. vim.fn.fnameescape(default_deck()))
+  eq(open(), false)
+  eq(is_open(), false)
+  helpers.expect.match(child.lua_get('_G.notes[1]'), ':Slidedeck <file>')
 end
 
 T['open()']['starts another file at its first slide'] = function()
@@ -530,10 +543,11 @@ T['editing']['tunes render-markdown.nvim for the slides only'] = function()
       end,
     }
   ]])
-  child.cmd('edit ' .. vim.fn.fnameescape(default_deck()))
+  local file = default_deck()
+  child.cmd('edit ' .. vim.fn.fnameescape(file))
   local other = child.api.nvim_get_current_buf()
   child.lua('_G.configs[...] = { anti_conceal = { enabled = true } }', { other })
-  open()
+  open(file)
   local buf = child.api.nvim_get_current_buf()
   eq(child.lua_get('_G.configs[...].anti_conceal.enabled', { buf }), false)
   eq(child.lua_get('_G.configs[...].code.highlight_border', { buf }), false)

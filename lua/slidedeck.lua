@@ -55,7 +55,7 @@
 --- # Commands ~
 ---
 --- - `:Slidedeck [file]` - toggle the presentation of `file`, or of
----   `file` from the config, or of the current buffer's file.
+---   the file presented last, or of `file` from the config.
 ---
 --- # Mappings ~
 ---
@@ -134,8 +134,8 @@ local H = {}
 --- # Options ~
 ---
 --- `file` - Markdown file to present when |Slidedeck.open()| gets
---- none. `nil` means the current buffer's file at the time of opening (the
---- file presented last, when that is the presentation window).
+--- none and no file has been presented yet. After that, the file presented
+--- last is opened again.
 ---
 --- `mappings` - keys in the presentation window, each a key or a list of
 --- keys. `next` and `prev` take a count. Use an empty list to map nothing.
@@ -161,7 +161,7 @@ local H = {}
 --- Default values:
 ---@eval return MiniDoc.afterlines_to_code(MiniDoc.current.eval_section)
 Slidedeck.config = {
-  -- Markdown file to present; nil for the current buffer's file
+  -- Markdown file to present when none has been yet
   file = nil,
 
   -- Keys in the presentation window
@@ -210,12 +210,13 @@ end
 --- Warns and opens nothing when the file cannot be read or has no slides.
 ---
 ---@param file string|nil Markdown file. Default: `file` of
----   |Slidedeck.config|, else the current buffer's file.
+---   file presented last, else `file` of |Slidedeck.config|. Without either,
+---   it warns how to start one.
 ---@return boolean opened Whether the window is open now.
 Slidedeck.open = function(file)
   file = H.resolve_file(file)
   if not file then
-    H.notify('no file to present', 'WARN')
+    H.notify('nothing to present. Start with `:Slidedeck <file>`', 'WARN')
     return false
   end
   local slides, title = H.read_slides(file)
@@ -354,13 +355,8 @@ end
 ---@param file string|nil
 ---@return string|nil
 H.resolve_file = function(file)
-  file = file or H.get_config().file
-  if not file then
-    local buf = vim.api.nvim_get_current_buf()
-    if buf == H.state.buf then return H.state.file end
-    file = vim.api.nvim_buf_get_name(buf)
-    if file == '' or vim.bo[buf].buftype ~= '' then return nil end
-  end
+  file = file or H.state.file or H.get_config().file
+  if not file then return nil end
   return vim.fs.normalize(vim.fn.fnamemodify(vim.fs.normalize(file), ':p'))
 end
 
