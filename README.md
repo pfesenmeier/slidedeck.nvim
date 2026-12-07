@@ -128,7 +128,7 @@ vim.keymap.set('n', '<Leader>tp', function() Slidedeck.toggle() end,
     border = nil,
     -- Blend of the backdrop darkening the editor: lower is darker; false
     -- for none
-    backdrop = 40,
+    backdrop = 30,
     -- Space between the border and the slide
     padding = { row = 1, col = 2 },
   },

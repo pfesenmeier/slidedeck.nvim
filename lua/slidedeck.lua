@@ -168,7 +168,7 @@ Slidedeck.config = {
     height = 0.8,
     border = nil,
     -- Blend of the backdrop darkening the editor: lower is darker
-    backdrop = 40,
+    backdrop = 30,
     -- Space between the border and the slide
     padding = { row = 1, col = 2 },
   },
