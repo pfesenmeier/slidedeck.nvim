@@ -153,7 +153,7 @@ Slidedeck.config = {
     height = 0.8,
     border = nil,
     -- Blend of the backdrop darkening the editor: lower is darker
-    backdrop = 60,
+    backdrop = 50,
   },
 }
 --minidoc_afterlines_end

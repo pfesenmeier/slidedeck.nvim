@@ -25,7 +25,7 @@
   'winborder' sets a border (was `'single'`).
 - The window has the editor's background (`SlidedeckNormal`, linked to
   `Normal`), and a backdrop darkens the editor behind it. New option
-  `window.backdrop` (default 60, `false` for none) and highlight groups
+  `window.backdrop` (default 50, `false` for none) and highlight groups
   `SlidedeckNormal`, `SlidedeckBorder`, `SlidedeckTitle` and
   `SlidedeckBackdrop`.
 - Code blocks and inline code drawn by render-markdown.nvim get a subtle

@@ -434,7 +434,7 @@ T['window']['darkens the editor with a backdrop'] = function()
   open(default_deck())
   local win = backdrop()
   eq(win_valid(win), true)
-  eq(child.api.nvim_win_get_option(win, 'winblend'), 60)
+  eq(child.api.nvim_win_get_option(win, 'winblend'), 50)
   eq(child.api.nvim_win_get_config(win).focusable, false)
   eq(child.api.nvim_win_get_config(win).width, child.o.columns)
   eq(
