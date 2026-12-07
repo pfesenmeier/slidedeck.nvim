@@ -553,6 +553,8 @@ T['editing']['tunes render-markdown.nvim for the slides only'] = function()
   eq(child.lua_get('_G.configs[...].code.highlight_border', { buf }), false)
   -- other buffers keep theirs
   eq(child.lua_get('_G.configs[...].anti_conceal.enabled', { other }), true)
+  -- still rendered by it outside nvright
+  eq(child.lua_get('_G.configs[...].enabled', { buf }), vim.NIL)
 end
 
 --- Blank virtual lines below each buffer line, by line number.
@@ -727,6 +729,22 @@ T['nvright']['an attach that raises changes nothing'] = function()
   eq(open(default_deck()), true)
   child.type_keys('l')
   eq(index(), 2)
+end
+
+T['nvright']['turns render-markdown.nvim off for the slides'] = function()
+  child.lua([[
+    _G.configs = {}
+    package.loaded['render-markdown.state'] = {
+      get_config = function(buf)
+        _G.configs[buf] = _G.configs[buf] or { enabled = true }
+        return _G.configs[buf]
+      end,
+    }
+    _G.nvright_markdown = { attach = function() end }
+  ]])
+  open(default_deck())
+  local buf = child.api.nvim_get_current_buf()
+  eq(child.lua_get('_G.configs[...].enabled', { buf }), false)
 end
 
 return T
