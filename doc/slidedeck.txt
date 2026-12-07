@@ -25,7 +25,8 @@ Features:
 
 - Slides use the `markdown` filetype, so its syntax or tree-sitter
   highlighting, and any Markdown renderer you have, apply. Markup is
-  concealed ('conceallevel' 2), on the cursor line too.
+  concealed ('conceallevel' 2), on the cursor line too; with
+  render-markdown.nvim, its `anti_conceal` is turned off for the slides.
 
 # Dependencies ~
 

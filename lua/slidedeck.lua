@@ -24,7 +24,8 @@
 ---
 --- - Slides use the `markdown` filetype, so its syntax or tree-sitter
 ---   highlighting, and any Markdown renderer you have, apply. Markup is
----   concealed ('conceallevel' 2), on the cursor line too.
+---   concealed ('conceallevel' 2), on the cursor line too; with
+---   render-markdown.nvim, its `anti_conceal` is turned off for the slides.
 ---
 --- # Dependencies ~
 ---
@@ -362,9 +363,9 @@ H.ensure_buf = function()
   vim.bo[buf].bufhidden = 'wipe'
   vim.bo[buf].undolevels = -1
   vim.bo[buf].modifiable = false
-  vim.bo[buf].readonly = true
   vim.bo[buf].filetype = 'markdown'
   state.buf = buf
+  H.tune_renderers(buf)
 
   -- Keys that would start Insert or Replace mode do nothing, instead of
   -- giving E21 because the buffer is not 'modifiable'
@@ -401,6 +402,22 @@ H.edit_keys = {
   'gI',
   '<Insert>',
 }
+
+--- Keeps Markdown renderers from showing the raw text of the cursor line in
+--- `buf`. Runs after the filetype is set, when they have attached.
+---
+--- render-markdown.nvim: turns off its `anti_conceal` for `buf` only.
+---@param buf integer
+H.tune_renderers = function(buf)
+  local rm_state = package.loaded['render-markdown.state']
+  if type(rm_state) ~= 'table' or type(rm_state.get_config) ~= 'function' then
+    return
+  end
+  local ok, config = pcall(rm_state.get_config, buf)
+  if ok and type(config) == 'table' and type(config.anti_conceal) == 'table' then
+    config.anti_conceal.enabled = false
+  end
+end
 
 --- Maps every key in `keys` (a key or a list of them) in `buf`.
 H.map = function(buf, keys, rhs, desc)

@@ -65,8 +65,9 @@ require('render-markdown').setup({})
 require('slidedeck').setup()
 ```
 
-render-markdown shows the raw Markdown of the line under the cursor. To keep
-slides fully rendered, turn that off with `anti_conceal = { enabled = false }`.
+render-markdown normally shows the raw Markdown of the line under the cursor
+(`anti_conceal`). Slidedeck turns that off for the slides only, so they stay
+fully rendered while your other Markdown buffers keep it.
 
 [markview.nvim](https://github.com/OXY2DEV/markview.nvim) skips `nofile`
 buffers by default, so it leaves the slide buffer alone unless you remove

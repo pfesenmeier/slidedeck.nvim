@@ -347,17 +347,40 @@ end
 
 T['editing']['changes are refused'] = function()
   open(default_deck())
+  -- moving redraws without W10 or other messages
+  child.cmd('messages clear')
+  child.type_keys('l', 'h')
+  eq(child.cmd_capture('messages'), '')
   child.lua([[_G.ok = pcall(vim.cmd, 'normal! ddx')]])
   eq(child.lua_get('_G.ok'), false)
   eq(child.get_lines(), { '# Intro', '', 'Hello' })
   eq(child.bo.modifiable, false)
-  eq(child.bo.readonly, true)
 end
 
 T['editing']['markup stays concealed on the cursor line'] = function()
   open(default_deck())
   eq(child.wo.conceallevel, 2)
   eq(child.wo.concealcursor, 'nvic')
+end
+
+T['editing']['turns off anti_conceal of render-markdown.nvim'] = function()
+  child.lua([[
+    _G.configs = {}
+    package.loaded['render-markdown.state'] = {
+      get_config = function(buf)
+        _G.configs[buf] = _G.configs[buf] or { anti_conceal = { enabled = true } }
+        return _G.configs[buf]
+      end,
+    }
+  ]])
+  child.cmd('edit ' .. vim.fn.fnameescape(default_deck()))
+  local other = child.api.nvim_get_current_buf()
+  child.lua('_G.configs[...] = { anti_conceal = { enabled = true } }', { other })
+  open()
+  local buf = child.api.nvim_get_current_buf()
+  eq(child.lua_get('_G.configs[...].anti_conceal.enabled', { buf }), false)
+  -- other buffers keep theirs
+  eq(child.lua_get('_G.configs[...].anti_conceal.enabled', { other }), true)
 end
 
 T['window']['follows a resize'] = function()

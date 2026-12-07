@@ -15,6 +15,7 @@
 - Front matter, the `center` option and centering are gone: every slide is
   shown as written, from the top left, so Markdown renderers line up.
 - The slide buffer cannot be edited: keys that start Insert or Replace mode
-  do nothing, and markup stays concealed on the cursor line.
+  do nothing, and markup stays concealed on the cursor line. With
+  render-markdown.nvim, its `anti_conceal` is turned off for the slides.
 - `get_state()` returns `{ file, slides, index }`; each slide is
   `{ title, lines }`.
