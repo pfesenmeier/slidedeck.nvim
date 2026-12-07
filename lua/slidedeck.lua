@@ -11,8 +11,8 @@
 --- - Every level 1 or level 2 heading (`# Title`, `## Section`) starts a new
 ---   slide. See |Slidedeck-slides|.
 ---
---- - A slide that starts with a level 1 heading is centered in the window;
----   every other slide is shown as written, from the top left.
+--- - Slides are shown as written, from the top left, in a buffer that
+---   cannot be edited.
 ---
 --- - Move with `l` / `<Right>` and `h` / `<Left>`, with a count to skip.
 ---   Close with `q` / `<Esc>`. See |Slidedeck.config|.
@@ -24,7 +24,7 @@
 ---
 --- - Slides use the `markdown` filetype, so its syntax or tree-sitter
 ---   highlighting, and any Markdown renderer you have, apply. Markup is
----   concealed ('conceallevel' 2).
+---   concealed ('conceallevel' 2), on the cursor line too.
 ---
 --- # Dependencies ~
 ---
@@ -80,16 +80,14 @@
 ---
 ---   Still the "Why" slide.
 --- <
---- This is two slides: "Slidedeck", centered, and "Why", shown as written.
+--- This is two slides: "Slidedeck" and "Why".
 ---
 --- Text before the first heading is a slide of its own, unless it is blank.
 --- Blank lines at the start and end of a slide are left out.
 ---
---- Centering centers each line across the window, and the whole slide up and
---- down when it fits. A fenced code block moves as one, so its lines stay
---- aligned. Centering pads lines with virtual text, so the buffer keeps the
---- slide as written. Widths are measured before Markdown is concealed, so a
---- line with concealed markup sits a little left of center.
+--- The slide's buffer is not 'modifiable', and the keys that start Insert
+--- or Replace mode do nothing in it, so a slide cannot be edited by
+--- accident. Edit the file instead: it is read again on every move.
 ---@tag Slidedeck-slides
 
 local Slidedeck = {}
@@ -163,7 +161,6 @@ Slidedeck.setup = function(config)
     callback = function()
       if not Slidedeck.is_open() then return end
       vim.api.nvim_win_set_config(H.state.win, H.win_config())
-      H.layout()
     end,
   })
 end
@@ -247,8 +244,8 @@ end
 --- The presentation as it stands, for a statusline or scripts.
 ---@return table|nil state `{ file, slides, index }`: the file, its slides
 ---   as read last, and the current slide's index. Each slide is
----   `{ title, lines, center }`: its heading text (`''` without one), its
----   lines, and whether it is centered. Nil before anything was opened.
+---   `{ title, lines }`: its heading text (`''` without one) and its
+---   lines. Nil before anything was opened.
 Slidedeck.get_state = function()
   if not H.state.file then return nil end
   local state = H.state
@@ -265,8 +262,6 @@ H.default_config = vim.deepcopy(Slidedeck.config)
 
 -- The file and slide survive closing the window; the buffer does not
 H.state = { file = nil, slides = {}, index = 1, buf = nil, win = nil }
-
-H.ns = vim.api.nvim_create_namespace('Slidedeck')
 
 -- Helper functionality =======================================================
 
@@ -309,9 +304,9 @@ end
 
 --- Splits a file's lines into slides at level 1 and 2 headings.
 ---@param lines string[]
----@return table[] slides `{ title, lines, center }` each.
+---@return table[] slides `{ title, lines }` each.
 H.split = function(lines)
-  local slides, current = {}, { title = '', lines = {}, center = false }
+  local slides, current = {}, { title = '', lines = {} }
   local fence = nil
 
   local finish = function()
@@ -331,11 +326,10 @@ H.split = function(lines)
 
   for _, line in ipairs(lines) do
     local marker = line:match('^ ? ? ?(```+)') or line:match('^ ? ? ?(~~~+)')
-    local level = not fence and H.slide_heading(line)
-    if level then
+    if not fence and H.slide_heading(line) then
       finish()
       local title = line:gsub('^%s*#+%s*', ''):gsub('%s+#+%s*$', '')
-      current = { title = vim.trim(title), lines = {}, center = level == 1 }
+      current = { title = vim.trim(title), lines = {} }
     end
     table.insert(current.lines, line)
     if marker then
@@ -366,14 +360,47 @@ H.ensure_buf = function()
   local buf = vim.api.nvim_create_buf(false, true)
   vim.api.nvim_buf_set_name(buf, 'slidedeck://slides')
   vim.bo[buf].bufhidden = 'wipe'
+  vim.bo[buf].undolevels = -1
+  vim.bo[buf].modifiable = false
+  vim.bo[buf].readonly = true
   vim.bo[buf].filetype = 'markdown'
   state.buf = buf
+
+  -- Keys that would start Insert or Replace mode do nothing, instead of
+  -- giving E21 because the buffer is not 'modifiable'
+  for _, lhs in ipairs(H.edit_keys) do
+    vim.keymap.set(
+      { 'n', 'x' },
+      lhs,
+      '<Nop>',
+      { buffer = buf, desc = 'Slides cannot be edited' }
+    )
+  end
 
   local mappings = H.get_config().mappings
   H.map(buf, mappings.next, function() Slidedeck.next() end, 'Next slide')
   H.map(buf, mappings.prev, function() Slidedeck.prev() end, 'Previous slide')
   H.map(buf, mappings.close, Slidedeck.close, 'Close presentation')
 end
+
+-- Keys that start Insert or Replace mode
+H.edit_keys = {
+  'i',
+  'I',
+  'a',
+  'A',
+  'o',
+  'O',
+  's',
+  'S',
+  'c',
+  'C',
+  'R',
+  'gR',
+  'gi',
+  'gI',
+  '<Insert>',
+}
 
 --- Maps every key in `keys` (a key or a list of them) in `buf`.
 H.map = function(buf, keys, rhs, desc)
@@ -439,86 +466,13 @@ end
 H.style_win = function(win)
   vim.wo[win].winfixbuf = true
   vim.wo[win][0].conceallevel = 2
+  -- Keep markup concealed on the cursor line, in every mode
+  vim.wo[win][0].concealcursor = 'nvic'
   vim.wo[win][0].wrap = true
   vim.wo[win][0].linebreak = true
   vim.wo[win][0].number = false
   vim.wo[win][0].relativenumber = false
   vim.wo[win][0].signcolumn = 'no'
-end
-
---- Whether the shown slide is centered.
----@return boolean
-H.is_centered = function()
-  local slide = H.state.slides[H.state.index]
-  return slide ~= nil and slide.center
-end
-
---- Pads the shown slide to the middle of the window with virtual text, or
---- removes the padding when the slide is not centered.
-H.layout = function()
-  local state = H.state
-  vim.api.nvim_buf_clear_namespace(state.buf, H.ns, 0, -1)
-  local win = state.win
-  if not H.is_centered() then
-    return vim.api.nvim_win_call(
-      win,
-      function() vim.fn.winrestview({ topline = 1, topfill = 0 }) end
-    )
-  end
-
-  local width = vim.api.nvim_win_get_width(win)
-  local height = vim.api.nvim_win_get_height(win)
-  local lines = vim.api.nvim_buf_get_lines(state.buf, 0, -1, false)
-  local widths = vim.tbl_map(vim.fn.strdisplaywidth, lines)
-
-  -- A fenced code block is padded by its widest line, so it stays aligned
-  local pad_width, block_start = {}, nil
-  for i, line in ipairs(lines) do
-    pad_width[i] = widths[i]
-    if line:find('^%s*```') or line:find('^%s*~~~') then
-      if block_start then
-        local widest = math.max(unpack(widths, block_start, i))
-        for j = block_start, i do
-          pad_width[j] = widest
-        end
-        block_start = nil
-      else
-        block_start = i
-      end
-    end
-  end
-
-  local rows = 0
-  for i, w in ipairs(widths) do
-    rows = rows + math.max(1, math.ceil(w / width))
-    local pad = math.floor((width - pad_width[i]) / 2)
-    if w > 0 and pad > 0 then
-      vim.api.nvim_buf_set_extmark(state.buf, H.ns, i - 1, 0, {
-        virt_text = { { string.rep(' ', pad) } },
-        virt_text_pos = 'inline',
-        right_gravity = false,
-      })
-    end
-  end
-
-  local fill = math.floor((height - rows) / 2)
-  if fill > 0 then
-    local virt_lines = {}
-    for _ = 1, fill do
-      virt_lines[#virt_lines + 1] = { { '' } }
-    end
-    vim.api.nvim_buf_set_extmark(
-      state.buf,
-      H.ns,
-      0,
-      0,
-      { virt_lines = virt_lines, virt_lines_above = true }
-    )
-  end
-  vim.api.nvim_win_call(
-    win,
-    function() vim.fn.winrestview({ topline = 1, topfill = math.max(fill, 0) }) end
-  )
 end
 
 --- Reads the file again, then shows the current slide, kept within the
@@ -543,7 +497,10 @@ H.render = function()
 
   vim.api.nvim_win_set_config(state.win, { title = H.title(), title_pos = 'center' })
   vim.api.nvim_win_set_cursor(state.win, { 1, 0 })
-  H.layout()
+  vim.api.nvim_win_call(
+    state.win,
+    function() vim.fn.winrestview({ topline = 1, topfill = 0 }) end
+  )
 end
 
 --- @private exported for 'tests/test_slidedeck.lua'

@@ -12,8 +12,8 @@ Features:
 - Every level 1 or level 2 heading (`# Title`, `## Section`) starts a new
   slide. See |Slidedeck-slides|.
 
-- A slide that starts with a level 1 heading is centered in the window;
-  every other slide is shown as written, from the top left.
+- Slides are shown as written, from the top left, in a buffer that
+  cannot be edited.
 
 - Move with `l` / `<Right>` and `h` / `<Left>`, with a count to skip.
   Close with `q` / `<Esc>`. See |Slidedeck.config|.
@@ -25,7 +25,7 @@ Features:
 
 - Slides use the `markdown` filetype, so its syntax or tree-sitter
   highlighting, and any Markdown renderer you have, apply. Markup is
-  concealed ('conceallevel' 2).
+  concealed ('conceallevel' 2), on the cursor line too.
 
 # Dependencies ~
 
@@ -82,16 +82,14 @@ slide. Lines in fenced code blocks are never headings. >markdown
 
   Still the "Why" slide.
 <
-This is two slides: "Slidedeck", centered, and "Why", shown as written.
+This is two slides: "Slidedeck" and "Why".
 
 Text before the first heading is a slide of its own, unless it is blank.
 Blank lines at the start and end of a slide are left out.
 
-Centering centers each line across the window, and the whole slide up and
-down when it fits. A fenced code block moves as one, so its lines stay
-aligned. Centering pads lines with virtual text, so the buffer keeps the
-slide as written. Widths are measured before Markdown is concealed, so a
-line with concealed markup sits a little left of center.
+The slide's buffer is not 'modifiable', and the keys that start Insert
+or Replace mode do nothing in it, so a slide cannot be edited by
+accident. Edit the file instead: it is read again on every move.
 
 ------------------------------------------------------------------------------
                                                               *Slidedeck.config*
@@ -182,8 +180,8 @@ The presentation as it stands, for a statusline or scripts.
 Return ~
 `(table|nil)` state `{ file, slides, index }`: the file, its slides
   as read last, and the current slide's index. Each slide is
-  `{ title, lines, center }`: its heading text (`''` without one), its
-  lines, and whether it is centered. Nil before anything was opened.
+  `{ title, lines }`: its heading text (`''` without one) and its
+  lines. Nil before anything was opened.
 
 
  vim:tw=78:ts=8:noet:ft=help:norl:

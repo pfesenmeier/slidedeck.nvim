@@ -12,6 +12,9 @@
   heading starts a slide. `open()`, `toggle()` and `:Slidedeck` take a
   file, and the `dir` option is now `file` (default: the current buffer's
   file).
-- Front matter and the `center` option are gone: slides that start with a
-  `#` heading are centered, every other slide is not.
-- `get_state()` returns `{ file, slides, index }`.
+- Front matter, the `center` option and centering are gone: every slide is
+  shown as written, from the top left, so Markdown renderers line up.
+- The slide buffer cannot be edited: keys that start Insert or Replace mode
+  do nothing, and markup stays concealed on the cursor line.
+- `get_state()` returns `{ file, slides, index }`; each slide is
+  `{ title, lines }`.

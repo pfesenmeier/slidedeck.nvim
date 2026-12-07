@@ -11,15 +11,15 @@ Present a Markdown file as slides in a floating window. See
 - Shows one Markdown file as slides in a floating window over the editor.
 - Every level 1 or level 2 heading (`#` or `##`) starts a new slide. See
   [Slides](#slides).
-- Slides that start with a `#` heading are centered; every other slide is
-  shown as written, from the top left.
+- Slides are shown as written, from the top left, and cannot be edited by
+  accident: Insert mode keys do nothing in the window.
 - Move with `l` / `<Right>` and `h` / `<Left>`, with a count to skip. Close
   with `q` / `<Esc>`.
 - Toggle the window: it comes back on the slide you left.
 - The file is read from disk each time a slide is shown, so edits saved while
   presenting appear the next time you move.
 - Slides use the `markdown` filetype, so its highlighting and any Markdown
-  renderer you have apply.
+  renderer you have apply. See [Rendering](#rendering).
 
 ## Commands
 
@@ -43,17 +43,34 @@ Markdown files as slides
 Still the "Why" slide.
 ```
 
-This is two slides: "Slidedeck", centered, and "Why", shown as written.
+This is two slides: "Slidedeck" and "Why".
 
 - Deeper headings (`###` and on) stay inside their slide, and headings in
   fenced code blocks are ignored.
 - Text before the first heading is a slide of its own, unless it is blank.
   Blank lines at the start and end of a slide are left out.
-- Centering centers each line across the window and, when it fits, the whole
-  slide up and down. A fenced code block moves as one, so it stays aligned.
-- Centering is virtual text: the buffer holds the slide as written. Widths are
-  measured before Markdown is concealed, so a line with concealed markup sits
-  a little left of center.
+
+## Rendering
+
+Install a Markdown renderer to draw tables, code blocks and headings. For
+example [render-markdown.nvim](https://github.com/MeanderingProgrammer/render-markdown.nvim),
+which renders the slide buffer with no extra setup:
+
+```lua
+vim.pack.add({
+  'https://github.com/MeanderingProgrammer/render-markdown.nvim',
+  'https://github.com/pfesenmeier/slidedeck.nvim',
+})
+require('render-markdown').setup({})
+require('slidedeck').setup()
+```
+
+render-markdown shows the raw Markdown of the line under the cursor. To keep
+slides fully rendered, turn that off with `anti_conceal = { enabled = false }`.
+
+[markview.nvim](https://github.com/OXY2DEV/markview.nvim) skips `nofile`
+buffers by default, so it leaves the slide buffer alone unless you remove
+`nofile` from its ignored buffer types.
 
 ## Installation
 

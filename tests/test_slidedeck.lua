@@ -134,29 +134,29 @@ end
 
 T['slides']['split at level 1 and 2 headings'] = function()
   eq(split({ '# A', 'a', '## B', '### b', 'b', '# C' }), {
-    { title = 'A', lines = { '# A', 'a' }, center = true },
-    { title = 'B', lines = { '## B', '### b', 'b' }, center = false },
-    { title = 'C', lines = { '# C' }, center = true },
+    { title = 'A', lines = { '# A', 'a' } },
+    { title = 'B', lines = { '## B', '### b', 'b' } },
+    { title = 'C', lines = { '# C' } },
   })
 end
 
 T['slides']['trim blank lines and skip blank ones'] = function()
   eq(split({ '', '', '# A', '', 'a', '', '', '## B', '' }), {
-    { title = 'A', lines = { '# A', '', 'a' }, center = true },
-    { title = 'B', lines = { '## B' }, center = false },
+    { title = 'A', lines = { '# A', '', 'a' } },
+    { title = 'B', lines = { '## B' } },
   })
 end
 
 T['slides']['keep text before the first heading'] = function()
   eq(split({ 'intro', '', '## B' }), {
-    { title = '', lines = { 'intro' }, center = false },
-    { title = 'B', lines = { '## B' }, center = false },
+    { title = '', lines = { 'intro' } },
+    { title = 'B', lines = { '## B' } },
   })
 end
 
 T['slides']['ignore headings in code blocks'] = function()
   local lines = { '## A', '```sh', '# comment', '~~~', '## not', '```', 'after' }
-  eq(split(lines), { { title = 'A', lines = lines, center = false } })
+  eq(split(lines), { { title = 'A', lines = lines } })
 end
 
 T['slides']['need a space after the hashes'] = function()
@@ -319,74 +319,53 @@ T['window']['has a border even without winborder'] = function()
   eq(type(child.api.nvim_win_get_config(0).border), 'table')
 end
 
-T['centering'] = new_set()
+T['editing'] = new_set()
 
---- Inline padding per buffer line (0 for none) and the filler lines above
---- the first line.
-local layout = function()
-  return child.lua([[
-    local H = Slidedeck.H
-    local pads, fill = {}, 0
-    for i = 1, vim.api.nvim_buf_line_count(H.state.buf) do
-      pads[i] = 0
-    end
-    local marks = vim.api.nvim_buf_get_extmarks(H.state.buf, H.ns, 0, -1, { details = true })
-    for _, m in ipairs(marks) do
-      local d = m[4]
-      if d.virt_text then pads[m[2] + 1] = #d.virt_text[1][1] end
-      if d.virt_lines then fill = #d.virt_lines end
-    end
-    return { pads = pads, fill = fill }
-  ]])
+T['editing']['the keys that start Insert mode do nothing'] = function()
+  open(default_deck())
+  for _, key in ipairs({
+    'i',
+    'a',
+    'A',
+    'o',
+    'O',
+    's',
+    'S',
+    'C',
+    'R',
+    'gi',
+    '<Insert>',
+  }) do
+    child.type_keys(key)
+    eq(child.fn.mode(), 'n')
+  end
+  child.type_keys('v', 'c')
+  eq(child.fn.mode(), 'v')
+  child.type_keys('<C-c>')
+  eq(child.get_lines(), { '# Intro', '', 'Hello' })
 end
 
-local center_deck = function(lines)
-  setup({ window = { width = 40, height = 20 } })
-  return new_deck(lines)
+T['editing']['changes are refused'] = function()
+  open(default_deck())
+  child.lua([[_G.ok = pcall(vim.cmd, 'normal! ddx')]])
+  eq(child.lua_get('_G.ok'), false)
+  eq(child.get_lines(), { '# Intro', '', 'Hello' })
+  eq(child.bo.modifiable, false)
+  eq(child.bo.readonly, true)
 end
 
-T['centering']['an h1 slide is centered, line by line and as a whole'] = function()
-  open(center_deck({ '# Hi', '', 'Hello there' }))
-  local width = child.api.nvim_win_get_width(0)
-  local height = child.api.nvim_win_get_height(0)
-  eq(layout(), {
-    pads = { math.floor((width - 4) / 2), 0, math.floor((width - 11) / 2) },
-    fill = math.floor((height - 3) / 2),
-  })
-  eq(child.fn.winsaveview().topfill, math.floor((height - 3) / 2))
+T['editing']['markup stays concealed on the cursor line'] = function()
+  open(default_deck())
+  eq(child.wo.conceallevel, 2)
+  eq(child.wo.concealcursor, 'nvic')
 end
 
-T['centering']['keeps a code block aligned'] = function()
-  open(center_deck({ '# Code', '```lua', 'local x = 1', 'x = x + 100', '```' }))
-  local width = child.api.nvim_win_get_width(0)
-  local pad = math.floor((width - 11) / 2)
-  eq(layout().pads, { math.floor((width - 6) / 2), pad, pad, pad, pad })
-end
-
-T['centering']['other slides are shown as written'] = function()
-  open(center_deck({ 'intro', '## Hi', 'text' }))
-  eq(layout(), { pads = { 0 }, fill = 0 })
-  child.type_keys('l')
-  eq(layout(), { pads = { 0, 0 }, fill = 0 })
-end
-
-T['centering']['moving between slides centers each anew'] = function()
-  open(center_deck({ '# Hi', '## There', '# Again' }))
-  eq(layout().pads[1] > 0, true)
-  child.type_keys('l')
-  eq(layout(), { pads = { 0 }, fill = 0 })
-  child.type_keys('l')
-  eq(layout().pads[1] > 0, true)
-end
-
-T['centering']['follows a resize'] = function()
+T['window']['follows a resize'] = function()
   setup({ window = { width = 0.5, height = 0.5 } })
-  open(new_deck({ '# Hi' }))
-  local before = layout().pads[1]
+  open(default_deck())
   child.o.columns = child.o.columns + 40
   child.api.nvim_exec_autocmds('VimResized', {})
-  eq(layout().pads[1], math.floor((child.api.nvim_win_get_width(0) - 4) / 2))
-  eq(layout().pads[1] > before, true)
+  eq(child.api.nvim_win_get_width(0), math.floor(child.o.columns * 0.5))
 end
 
 return T
