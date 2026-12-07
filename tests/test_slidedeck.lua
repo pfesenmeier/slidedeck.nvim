@@ -691,4 +691,95 @@ T['window']['fullscreen sets the options back however it closes'] = function()
   eq(child.o.laststatus, 2)
 end
 
+T['nvright'] = new_set()
+
+--- A stand-in for nvright's `_G.nvright_markdown`, recording each `attach`:
+--- the window, `opts.path`, and whether the window was current.
+local stub_nvright = function()
+  child.lua([[
+    _G.attached = {}
+    _G.nvright_markdown = {
+      attach = function(win, opts)
+        table.insert(_G.attached, {
+          win = win,
+          path = opts.path,
+          current = win == vim.api.nvim_get_current_win(),
+        })
+        return true
+      end,
+    }
+  ]])
+end
+local attached = function() return child.lua_get('_G.attached') end
+local slide_win = function() return child.lua_get('Slidedeck.H.state.win') end
+
+T['nvright']['open() attaches the slide window with the file'] = function()
+  stub_nvright()
+  local file = default_deck()
+  open(file)
+  eq(attached(), { { win = slide_win(), path = file, current = true } })
+end
+
+T['nvright']['open() attaches again when the window is open'] = function()
+  stub_nvright()
+  local file = default_deck()
+  open(file)
+  local buf = child.api.nvim_create_buf(false, true)
+  child.api.nvim_open_win(
+    buf,
+    true,
+    { relative = 'editor', row = 1, col = 1, width = 10, height = 2, zindex = 60 }
+  )
+  open(file)
+  local win = slide_win()
+  eq(attached(), {
+    { win = win, path = file, current = true },
+    { win = win, path = file, current = true },
+  })
+end
+
+T['nvright']['moving between slides does not attach'] = function()
+  stub_nvright()
+  open(default_deck())
+  child.type_keys('l')
+  child.lua('Slidedeck.prev()')
+  child.lua('Slidedeck.go(3)')
+  eq(#attached(), 1)
+  eq(index(), 3)
+end
+
+T['nvright']['a new window after closing is attached afresh'] = function()
+  stub_nvright()
+  local file = default_deck()
+  open(file)
+  local first = slide_win()
+  child.type_keys('q')
+  open(file)
+  eq(#attached(), 2)
+  eq(attached()[2].win, slide_win())
+  eq(first ~= slide_win(), true)
+end
+
+T['nvright']['is looked up when opening, not at setup'] = function()
+  -- setup() ran before the stub existed
+  stub_nvright()
+  open(default_deck())
+  eq(#attached(), 1)
+end
+
+T['nvright']['an attach that fails changes nothing'] = function()
+  child.lua([[_G.nvright_markdown = { attach = function() error('boom') end }]])
+  eq(open(default_deck()), true)
+  child.type_keys('l')
+  eq(index(), 2)
+  eq(child.get_lines()[1], '## Middle')
+end
+
+T['nvright']['a table without attach changes nothing'] = function()
+  child.lua([[_G.nvright_markdown = {}]])
+  eq(open(default_deck()), true)
+  child.type_keys('l')
+  eq(index(), 2)
+end
+
 return T

@@ -35,6 +35,11 @@ Features:
   render-markdown.nvim, its `anti_conceal` and the fill around a code
   block's language are turned off for the slides.
 
+- In nvright, slides are drawn by the GUI as rendered Markdown, with
+  images relative to the file. `<Tab>` in the slide shows the buffer's
+  Markdown and back, so a `<Tab>` in `mappings` is replaced there. Code
+  blocks take their color from nvright, not from `SlidedeckCode`.
+
 # Dependencies ~
 
 Needs Neovim 0.12 or later, and no other plugin.

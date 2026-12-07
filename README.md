@@ -98,6 +98,27 @@ fully rendered while your other Markdown buffers keep it.
 buffers by default, so it leaves the slide buffer alone unless you remove
 `nofile` from its ignored buffer types.
 
+### In nvright
+
+In [nvright](https://github.com/pfesenmeier/nvleft), slides are drawn by the
+GUI as rendered Markdown, with images relative to the file. `<Tab>` in the
+slide shows the buffer's Markdown and back, so a `<Tab>` in `mappings` is
+replaced there. Code blocks take their color from nvright, not from
+`SlidedeckCode`.
+
+Optional: render-markdown.nvim is then only seen after `<Tab>`. To leave the
+slides to nvright and show the plain Markdown there instead:
+
+```lua
+require('render-markdown').setup({
+  -- In nvright the GUI draws the slides, so leave their buffer alone
+  ignore = function(buf)
+    return rawget(_G, 'nvright_markdown') ~= nil
+      and vim.api.nvim_buf_get_name(buf) == 'slidedeck://slides'
+  end,
+})
+```
+
 ## Installation
 
 ```lua

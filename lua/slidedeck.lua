@@ -34,6 +34,11 @@
 ---   render-markdown.nvim, its `anti_conceal` and the fill around a code
 ---   block's language are turned off for the slides.
 ---
+--- - In nvright, slides are drawn by the GUI as rendered Markdown, with
+---   images relative to the file. `<Tab>` in the slide shows the buffer's
+---   Markdown and back, so a `<Tab>` in `mappings` is replaced there. Code
+---   blocks take their color from nvright, not from `SlidedeckCode`.
+---
 --- # Dependencies ~
 ---
 --- Needs Neovim 0.12 or later, and no other plugin.
@@ -256,6 +261,7 @@ Slidedeck.open = function(file)
     })
   end
   H.render()
+  H.attach_gui()
   return true
 end
 
@@ -868,6 +874,17 @@ H.render = function()
     state.win,
     function() vim.fn.winrestview({ topline = 1, topfill = 0 }) end
   )
+end
+
+--- In nvright, hands the slide's window to the GUI, which draws it as
+--- rendered Markdown, with `path` for its relative images and links. Looked
+--- up on every open: nvright installs the table when it attaches, which can
+--- be after setup, and again after `:restart`. Called again when the window
+--- is focused, which nvright counts as entering it and shows raw.
+H.attach_gui = function()
+  local md = rawget(_G, 'nvright_markdown')
+  if type(md) ~= 'table' or type(md.attach) ~= 'function' then return end
+  pcall(md.attach, H.state.win, { path = H.state.file })
 end
 
 --- Shows `heading_gap` blank virtual lines below each heading of the slide.

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- In nvright, the slide window is handed to the GUI, which draws it as
+  rendered Markdown, with images relative to the presentation. `<Tab>`
+  shows the raw slide and back. Outside nvright nothing changes.
 - `:Slidedeck` is defined by `plugin/slidedeck.lua`, so it works without
   `setup()`, which now only sets the config and the `Slidedeck` global. The
   resize and color scheme autocommands exist only while the window is open.
