@@ -110,9 +110,6 @@ local H = {}
 
 --- Module config
 ---
---- Default values:
----@eval return MiniDoc.afterlines_to_code(MiniDoc.current.eval_section)
----
 --- # Options ~
 ---
 --- `file` - Markdown file to present when |Slidedeck.open()| gets
@@ -133,6 +130,9 @@ local H = {}
 --- `backdrop` darkens the editor behind the window: it is the 'winblend' of
 --- a `SlidedeckBackdrop` window over it, from 0 (black) to 100 (no change).
 --- `false` shows no backdrop. Blending needs 'termguicolors'.
+---
+--- Default values:
+---@eval return MiniDoc.afterlines_to_code(MiniDoc.current.eval_section)
 Slidedeck.config = {
   -- Markdown file to present; nil for the current buffer's file
   file = nil,

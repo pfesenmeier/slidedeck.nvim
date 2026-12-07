@@ -111,10 +111,53 @@ accident. Edit the file instead: it is read again on every move.
                                `Slidedeck.config`
 Module config
 
-Default values:
-MINIDOC ERROR. Parsing Lua code gave the following error:
-[string "return MiniDoc.afterlines_to_code(MiniDoc.cur..."]:3: '<eof>' expected near '#'
+# Options ~
 
+`file` - Markdown file to present when |Slidedeck.open()| gets
+none. `nil` means the current buffer's file at the time of opening (the
+file presented last, when that is the presentation window).
+
+`mappings` - keys in the presentation window, each a key or a list of
+keys. `next` and `prev` take a count. Use an empty list to map nothing.
+
+`heading_gap` - number of blank lines shown below every heading (`#` to
+`######`, outside code blocks), on top of the blank lines in the file. They
+are virtual lines, so the slide's text stays as written. `0` adds none.
+
+`window` - size and border of the float. `width` and `height` are a
+fraction of the editor when at most 1, and columns or lines otherwise.
+`border` is passed to |nvim_open_win()|; `nil` uses 'winborder', or
+`'rounded'` when that is empty, since the title needs a border.
+`backdrop` darkens the editor behind the window: it is the 'winblend' of
+a `SlidedeckBackdrop` window over it, from 0 (black) to 100 (no change).
+`false` shows no backdrop. Blending needs 'termguicolors'.
+
+Default values:
+>lua
+  Slidedeck.config = {
+    -- Markdown file to present; nil for the current buffer's file
+    file = nil,
+
+    -- Keys in the presentation window
+    mappings = {
+      next = { 'l', '<Right>' },
+      prev = { 'h', '<Left>' },
+      close = { 'q', '<Esc>' },
+    },
+
+    -- Blank lines shown below every heading, on top of those in the file
+    heading_gap = 1,
+
+    -- Size, border and backdrop of the floating window
+    window = {
+      width = 0.8,
+      height = 0.8,
+      border = nil,
+      -- Blend of the backdrop darkening the editor: lower is darker
+      backdrop = 50,
+    },
+  }
+<
 ------------------------------------------------------------------------------
                                                              *Slidedeck.setup()*
                           `Slidedeck.setup`({config})
