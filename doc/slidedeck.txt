@@ -15,10 +15,16 @@ Features:
 - Slides are shown as written, from the top left, in a buffer that
   cannot be edited.
 
-- Move with `l` / `<Right>` and `h` / `<Left>`, with a count to skip.
-  Close with `q` / `<Esc>`. See |Slidedeck.config|.
+- Move with `l` / `<Right>` / `<PageDown>` and `h` / `<Left>` /
+  `<PageUp>`, with a count to skip: presentation remotes send
+  `<PageDown>` and `<PageUp>`. Close with `q` / `<Esc>`. See
+  |Slidedeck.config|.
 
-- Toggle the window: it comes back on the slide you left.
+- Toggle the window: it comes back on the slide you left. Going to
+  another window, other than a floating one, closes it too.
+
+- Full screen, with `window.fullscreen`: the window fills the editor, and
+  the statusline, tabline and command line are hidden while it is open.
 
 - The file is read from disk each time a slide is shown, so edits saved
   while presenting appear the next time you move.
@@ -35,10 +41,13 @@ Needs Neovim 0.12 or later, and no other plugin.
 
 # Setup ~
 
-This module needs a setup with `require('slidedeck').setup({})`
-(replace `{}` with your `config` table). It creates the global Lua table
+The `:Slidedeck` command is there as soon as the plugin is on
+'runtimepath', without setup, and loads the module only when it runs.
+
+To change the config, call `require('slidedeck').setup({})` (replace
+`{}` with your `config` table). It also creates the global Lua table
 `Slidedeck`, which you can use for scripting or manually (with
-`:lua Slidedeck.*`), and the `:Slidedeck` command.
+`:lua Slidedeck.*`).
 
 See |Slidedeck.config| for `config` structure and default values.
 
@@ -146,6 +155,9 @@ a `SlidedeckBackdrop` window over it, from 0 (black) to 100 (no change).
 `padding` is the space between the border and the slide: `row` lines at
 the top and bottom, `col` columns at the left and right. The border and
 title are on a window of their own, with the slide's window inside.
+`fullscreen` makes the window fill the editor, in place of `width` and
+`height`, and sets 'laststatus', 'showtabline' and 'cmdheight' to 0 while
+it is open. They are set back when it closes.
 
 Default values:
 >lua
@@ -155,8 +167,8 @@ Default values:
 
     -- Keys in the presentation window
     mappings = {
-      next = { 'l', '<Right>' },
-      prev = { 'h', '<Left>' },
+      next = { 'l', '<Right>', '<PageDown>' },
+      prev = { 'h', '<Left>', '<PageUp>' },
       close = { 'q', '<Esc>' },
     },
 
@@ -172,6 +184,8 @@ Default values:
       backdrop = 30,
       -- Space between the border and the slide
       padding = { row = 1, col = 2 },
+      -- Fill the editor, and hide the statusline, tabline and command line
+      fullscreen = false,
     },
   }
 <

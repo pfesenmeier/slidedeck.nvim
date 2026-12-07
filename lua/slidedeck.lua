@@ -14,10 +14,16 @@
 --- - Slides are shown as written, from the top left, in a buffer that
 ---   cannot be edited.
 ---
---- - Move with `l` / `<Right>` and `h` / `<Left>`, with a count to skip.
----   Close with `q` / `<Esc>`. See |Slidedeck.config|.
+--- - Move with `l` / `<Right>` / `<PageDown>` and `h` / `<Left>` /
+---   `<PageUp>`, with a count to skip: presentation remotes send
+---   `<PageDown>` and `<PageUp>`. Close with `q` / `<Esc>`. See
+---   |Slidedeck.config|.
 ---
---- - Toggle the window: it comes back on the slide you left.
+--- - Toggle the window: it comes back on the slide you left. Going to
+---   another window, other than a floating one, closes it too.
+---
+--- - Full screen, with `window.fullscreen`: the window fills the editor, and
+---   the statusline, tabline and command line are hidden while it is open.
 ---
 --- - The file is read from disk each time a slide is shown, so edits saved
 ---   while presenting appear the next time you move.
@@ -34,10 +40,13 @@
 ---
 --- # Setup ~
 ---
---- This module needs a setup with `require('slidedeck').setup({})`
---- (replace `{}` with your `config` table). It creates the global Lua table
+--- The `:Slidedeck` command is there as soon as the plugin is on
+--- 'runtimepath', without setup, and loads the module only when it runs.
+---
+--- To change the config, call `require('slidedeck').setup({})` (replace
+--- `{}` with your `config` table). It also creates the global Lua table
 --- `Slidedeck`, which you can use for scripting or manually (with
---- `:lua Slidedeck.*`), and the `:Slidedeck` command.
+--- `:lua Slidedeck.*`).
 ---
 --- See |Slidedeck.config| for `config` structure and default values.
 ---
@@ -145,6 +154,9 @@ local H = {}
 --- `padding` is the space between the border and the slide: `row` lines at
 --- the top and bottom, `col` columns at the left and right. The border and
 --- title are on a window of their own, with the slide's window inside.
+--- `fullscreen` makes the window fill the editor, in place of `width` and
+--- `height`, and sets 'laststatus', 'showtabline' and 'cmdheight' to 0 while
+--- it is open. They are set back when it closes.
 ---
 --- Default values:
 ---@eval return MiniDoc.afterlines_to_code(MiniDoc.current.eval_section)
@@ -154,8 +166,8 @@ Slidedeck.config = {
 
   -- Keys in the presentation window
   mappings = {
-    next = { 'l', '<Right>' },
-    prev = { 'h', '<Left>' },
+    next = { 'l', '<Right>', '<PageDown>' },
+    prev = { 'h', '<Left>', '<PageUp>' },
     close = { 'q', '<Esc>' },
   },
 
@@ -171,6 +183,8 @@ Slidedeck.config = {
     backdrop = 30,
     -- Space between the border and the slide
     padding = { row = 1, col = 2 },
+    -- Fill the editor, and hide the statusline, tabline and command line
+    fullscreen = false,
   },
 }
 --minidoc_afterlines_end
@@ -187,37 +201,6 @@ Slidedeck.config = {
 Slidedeck.setup = function(config)
   Slidedeck.config = vim.tbl_deep_extend('force', H.default_config, config or {})
   _G.Slidedeck = Slidedeck
-
-  vim.api.nvim_create_user_command(
-    'Slidedeck',
-    function(o) Slidedeck.toggle(o.args ~= '' and o.args or nil) end,
-    {
-      nargs = '?',
-      complete = 'file',
-      desc = 'Toggle a presentation of a Markdown file',
-    }
-  )
-
-  local group = vim.api.nvim_create_augroup('Slidedeck', {})
-  vim.api.nvim_create_autocmd('VimResized', {
-    group = group,
-    desc = 'Resize the presentation window',
-    callback = function()
-      if not Slidedeck.is_open() then return end
-      vim.api.nvim_win_set_config(H.state.win, H.win_config())
-      if H.is_valid(H.state.frame) then
-        vim.api.nvim_win_set_config(H.state.frame, H.frame_config())
-      end
-      if H.is_valid(H.state.backdrop) then
-        vim.api.nvim_win_set_config(H.state.backdrop, H.backdrop_config())
-      end
-    end,
-  })
-  vim.api.nvim_create_autocmd('ColorScheme', {
-    group = group,
-    desc = 'Set the Slidedeck highlight groups again',
-    callback = H.set_hl,
-  })
 end
 
 --- Opens the presentation of `file` and shows its current slide. When `file`
@@ -251,10 +234,12 @@ Slidedeck.open = function(file)
     vim.api.nvim_set_current_win(state.win)
   else
     H.set_hl()
+    H.hide_ui()
     H.open_backdrop()
     H.open_frame()
     state.win = vim.api.nvim_open_win(state.buf, true, H.win_config())
     H.style_win(state.win)
+    H.create_autocmds()
     -- The frame and backdrop go with the window, however it is closed
     vim.api.nvim_create_autocmd('WinClosed', {
       pattern = tostring(state.win),
@@ -348,6 +333,8 @@ H.state = {
   win = nil,
   frame = nil,
   backdrop = nil,
+  -- Values of the options that `window.fullscreen` changed, to set back
+  saved_ui = nil,
 }
 
 H.ns = vim.api.nvim_create_namespace('Slidedeck')
@@ -498,13 +485,15 @@ H.ensure_buf = function()
 
   -- Keys that would start Insert or Replace mode do nothing, instead of
   -- giving E21 because the buffer is not 'modifiable'
-  for _, lhs in ipairs(H.edit_keys) do
-    vim.keymap.set(
-      { 'n', 'x' },
-      lhs,
-      '<Nop>',
-      { buffer = buf, desc = 'Slides cannot be edited' }
-    )
+  for mode, keys in pairs(H.edit_keys) do
+    for _, lhs in ipairs(keys) do
+      vim.keymap.set(
+        mode,
+        lhs,
+        '<Nop>',
+        { buffer = buf, desc = 'Slides cannot be edited' }
+      )
+    end
   end
 
   local mappings = H.get_config().mappings
@@ -513,23 +502,28 @@ H.ensure_buf = function()
   H.map(buf, mappings.close, Slidedeck.close, 'Close presentation')
 end
 
--- Keys that start Insert or Replace mode
+-- Keys that start Insert or Replace mode, by mode
 H.edit_keys = {
-  'i',
-  'I',
-  'a',
-  'A',
-  'o',
-  'O',
-  's',
-  'S',
-  'c',
-  'C',
-  'R',
-  'gR',
-  'gi',
-  'gI',
-  '<Insert>',
+  n = {
+    'i',
+    'I',
+    'a',
+    'A',
+    'o',
+    'O',
+    's',
+    'S',
+    'c',
+    'C',
+    'R',
+    'gR',
+    'gi',
+    'gI',
+    '<Insert>',
+  },
+  -- Not `i` and `a`, which start text objects such as `iw`, nor `o` and
+  -- `O`, which go to the other end of the selection
+  x = { 'I', 'A', 's', 'S', 'c', 'C', 'R' },
 }
 
 --- Keeps Markdown renderers from showing the raw text of the cursor line in
@@ -575,15 +569,24 @@ end
 H.frame_config = function()
   local window = H.get_config().window
   local lines = vim.o.lines - vim.o.cmdheight
-  local width, height =
-    H.size(window.width, vim.o.columns), H.size(window.height, lines)
+  local border = H.border()
+  local width, height, row, col
+  if window.fullscreen then
+    local edge = border == 'none' and 0 or 2
+    width, height = math.max(1, vim.o.columns - edge), math.max(1, lines - edge)
+    row, col = 0, 0
+  else
+    width, height = H.size(window.width, vim.o.columns), H.size(window.height, lines)
+    row = math.floor((lines - height) / 2) - 1
+    col = math.floor((vim.o.columns - width) / 2)
+  end
   local config = {
     relative = 'editor',
     width = width,
     height = height,
-    row = math.floor((lines - height) / 2) - 1,
-    col = math.floor((vim.o.columns - width) / 2),
-    border = H.border(),
+    row = row,
+    col = col,
+    border = border,
     style = 'minimal',
     focusable = false,
     zindex = 49,
@@ -629,11 +632,77 @@ H.open_frame = function()
   H.state.frame = win
 end
 
---- Closes the frame and the backdrop.
+--- Closes the frame and the backdrop, removes the autocommands of the open
+--- window, and sets back what `window.fullscreen` hid.
 H.close_extras = function()
   for _, key in ipairs({ 'frame', 'backdrop' }) do
     if H.is_valid(H.state[key]) then vim.api.nvim_win_close(H.state[key], true) end
     H.state[key] = nil
+  end
+  pcall(vim.api.nvim_del_augroup_by_name, 'Slidedeck')
+  H.restore_ui()
+end
+
+--- Creates the autocommands that last while the window is open.
+H.create_autocmds = function()
+  local group = vim.api.nvim_create_augroup('Slidedeck', {})
+  vim.api.nvim_create_autocmd('VimResized', {
+    group = group,
+    desc = 'Resize the presentation window',
+    callback = H.resize,
+  })
+  vim.api.nvim_create_autocmd('ColorScheme', {
+    group = group,
+    desc = 'Set the Slidedeck highlight groups again',
+    callback = H.set_hl,
+  })
+  vim.api.nvim_create_autocmd('WinEnter', {
+    group = group,
+    desc = 'Close the presentation when leaving it for another window',
+    callback = function()
+      local win = vim.api.nvim_get_current_win()
+      if win == H.state.win or vim.fn.getcmdwintype() ~= '' then return end
+      -- Pickers and other floats may come and go over the slides
+      if vim.api.nvim_win_get_config(win).relative ~= '' then return end
+      Slidedeck.close()
+    end,
+  })
+end
+
+--- Fits the windows to the editor's size.
+H.resize = function()
+  if not Slidedeck.is_open() then return end
+  vim.api.nvim_win_set_config(H.state.win, H.win_config())
+  if H.is_valid(H.state.frame) then
+    vim.api.nvim_win_set_config(H.state.frame, H.frame_config())
+  end
+  if H.is_valid(H.state.backdrop) then
+    vim.api.nvim_win_set_config(H.state.backdrop, H.backdrop_config())
+  end
+end
+
+-- Options that `window.fullscreen` sets while the window is open
+H.fullscreen_options = { laststatus = 0, showtabline = 0, cmdheight = 0 }
+
+--- Hides the statusline, tabline and command line when `window.fullscreen`
+--- is set, saving their values.
+H.hide_ui = function()
+  if not H.get_config().window.fullscreen or H.state.saved_ui then return end
+  local saved = {}
+  for name, value in pairs(H.fullscreen_options) do
+    saved[name] = vim.o[name]
+    vim.o[name] = value
+  end
+  H.state.saved_ui = saved
+end
+
+--- Sets back the options that |H.hide_ui()| changed.
+H.restore_ui = function()
+  local saved = H.state.saved_ui
+  if not saved then return end
+  H.state.saved_ui = nil
+  for name, value in pairs(saved) do
+    vim.o[name] = value
   end
 end
 
