@@ -691,4 +691,28 @@ T['window']['fullscreen sets the options back however it closes'] = function()
   eq(child.o.laststatus, 2)
 end
 
+T['nvright'] = new_set()
+
+T['nvright']['attaches the slide window with the file'] = function()
+  child.lua([[
+    _G.attached = {}
+    _G.nvright_markdown = {
+      attach = function(win, opts) table.insert(_G.attached, { win, opts.path }) end,
+    }
+  ]])
+  local file = default_deck()
+  open(file)
+  local win = child.lua_get([[Slidedeck.H.state.win]])
+  eq(child.lua_get([[_G.attached]]), { { win, file } })
+  child.type_keys('l')
+  eq(child.lua_get([[#_G.attached]]), 1)
+end
+
+T['nvright']['an attach that raises changes nothing'] = function()
+  child.lua([[_G.nvright_markdown = { attach = function() error('boom') end }]])
+  eq(open(default_deck()), true)
+  child.type_keys('l')
+  eq(index(), 2)
+end
+
 return T

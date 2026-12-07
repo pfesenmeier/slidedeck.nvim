@@ -14,6 +14,8 @@
 - New `window.fullscreen` option (default `false`): the window fills the
   editor, and 'laststatus', 'showtabline' and 'cmdheight' are 0 while it is
   open.
+- In nvright, the slide window is handed to the GUI, which draws it as
+  rendered Markdown.
 
 - Moved from outland.nvim, where it was `outland.presentation`, and before
   that from huey, where it was `huey.presentation`. The module is now
