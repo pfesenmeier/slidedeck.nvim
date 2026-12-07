@@ -136,6 +136,7 @@ set your own:
 | `SlidedeckNormal` | Linked to `Normal` |
 | `SlidedeckBorder` | `FloatBorder` foreground on the `Normal` background |
 | `SlidedeckTitle` | `FloatTitle` foreground on the `Normal` background |
+| `SlidedeckCode`, `SlidedeckCodeInline` | Code backgrounds of render-markdown.nvim: `Normal` background, 6% toward its foreground |
 | `SlidedeckBackdrop` | Black, blended by `window.backdrop` |
 
 ## Similar plugins

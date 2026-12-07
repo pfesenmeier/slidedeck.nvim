@@ -373,12 +373,13 @@ T['editing']['markup stays concealed on the cursor line'] = function()
   eq(child.wo.concealcursor, 'nvic')
 end
 
-T['editing']['turns off anti_conceal of render-markdown.nvim'] = function()
+T['editing']['tunes render-markdown.nvim for the slides only'] = function()
   child.lua([[
     _G.configs = {}
     package.loaded['render-markdown.state'] = {
       get_config = function(buf)
-        _G.configs[buf] = _G.configs[buf] or { anti_conceal = { enabled = true } }
+        _G.configs[buf] = _G.configs[buf]
+          or { anti_conceal = { enabled = true }, code = { highlight_border = 'X' } }
         return _G.configs[buf]
       end,
     }
@@ -389,6 +390,7 @@ T['editing']['turns off anti_conceal of render-markdown.nvim'] = function()
   open()
   local buf = child.api.nvim_get_current_buf()
   eq(child.lua_get('_G.configs[...].anti_conceal.enabled', { buf }), false)
+  eq(child.lua_get('_G.configs[...].code.highlight_border', { buf }), false)
   -- other buffers keep theirs
   eq(child.lua_get('_G.configs[...].anti_conceal.enabled', { other }), true)
 end
@@ -479,6 +481,24 @@ T['window']['uses the editor background'] = function()
   eq(hl('SlidedeckNormal').bg, hl('Normal').bg)
   eq(hl('SlidedeckBorder').bg, hl('Normal').bg)
   eq(hl('SlidedeckBorder').fg, hl('FloatBorder').fg)
+end
+
+T['window']['tones down code backgrounds'] = function()
+  child.api.nvim_set_hl(0, 'Normal', { fg = '#ffffff', bg = '#000000' })
+  open(default_deck())
+  helpers.expect.match(child.wo.winhighlight, 'RenderMarkdownCode:SlidedeckCode')
+  helpers.expect.match(
+    child.wo.winhighlight,
+    'RenderMarkdownCodeInline:SlidedeckCodeInline'
+  )
+  -- 6% of 255 is 15
+  eq(child.api.nvim_get_hl(0, { name = 'SlidedeckCode' }).bg, 0x0f0f0f)
+  eq(child.api.nvim_get_hl(0, { name = 'SlidedeckCodeInline' }).bg, 0x0f0f0f)
+end
+
+T['window']['mixes colors'] = function()
+  eq(child.lua_get('Slidedeck.H.mix(0x000000, 0xff8000, 0.5)'), 0x804000)
+  eq(child.lua_get('Slidedeck.H.mix(nil, 0xffffff, 0.5)'), vim.NIL)
 end
 
 T['window']['keeps highlight groups set by the user'] = function()

@@ -25,7 +25,8 @@
 --- - Slides use the `markdown` filetype, so its syntax or tree-sitter
 ---   highlighting, and any Markdown renderer you have, apply. Markup is
 ---   concealed ('conceallevel' 2), on the cursor line too; with
----   render-markdown.nvim, its `anti_conceal` is turned off for the slides.
+---   render-markdown.nvim, its `anti_conceal` and the fill around a code
+---   block's language are turned off for the slides.
 ---
 --- # Dependencies ~
 ---
@@ -68,6 +69,10 @@
 ---   background of `Normal`.
 --- - `SlidedeckTitle` - the title: the foreground of `FloatTitle` on the
 ---   background of `Normal`.
+--- - `SlidedeckCode`, `SlidedeckCodeInline` - the background of code blocks
+---   and inline code drawn by render-markdown.nvim, in place of its
+---   `RenderMarkdownCode` and `RenderMarkdownCodeInline`. Default: the
+---   background of `Normal`, 6% of the way to its foreground.
 --- - `SlidedeckBackdrop` - the backdrop that darkens the editor behind the
 ---   window. Default: black. See `window.backdrop` in |Slidedeck.config|.
 ---@tag Slidedeck
@@ -458,7 +463,9 @@ H.edit_keys = {
 --- Keeps Markdown renderers from showing the raw text of the cursor line in
 --- `buf`. Runs after the filetype is set, when they have attached.
 ---
---- render-markdown.nvim: turns off its `anti_conceal` for `buf` only.
+--- render-markdown.nvim, for `buf` only: turns off its `anti_conceal`, and
+--- the fill around the language of a code block, which takes its color from
+--- the global `RenderMarkdownCode` and not from `SlidedeckCode`.
 ---@param buf integer
 H.tune_renderers = function(buf)
   local rm_state = package.loaded['render-markdown.state']
@@ -466,9 +473,11 @@ H.tune_renderers = function(buf)
     return
   end
   local ok, config = pcall(rm_state.get_config, buf)
-  if ok and type(config) == 'table' and type(config.anti_conceal) == 'table' then
+  if not ok or type(config) ~= 'table' then return end
+  if type(config.anti_conceal) == 'table' then
     config.anti_conceal.enabled = false
   end
+  if type(config.code) == 'table' then config.code.highlight_border = false end
 end
 
 --- Maps every key in `keys` (a key or a list of them) in `buf`.
@@ -573,6 +582,26 @@ H.set_hl = function()
     bold = title.bold,
   })
   set('SlidedeckBackdrop', { bg = '#000000', ctermbg = 0 })
+  -- Code a little off the background, toward the text
+  local code = { bg = H.mix(normal.bg, normal.fg, 0.06) }
+  set('SlidedeckCode', vim.deepcopy(code))
+  set('SlidedeckCodeInline', code)
+end
+
+--- `amount` (0 to 1) of the way from color `from` to color `to`.
+---@param from integer|nil
+---@param to integer|nil
+---@param amount number
+---@return integer|nil Nil when either color is nil.
+H.mix = function(from, to, amount)
+  if not from or not to then return nil end
+  local channel = function(c, shift) return math.floor(c / 2 ^ shift) % 256 end
+  local result = 0
+  for _, shift in ipairs({ 16, 8, 0 }) do
+    local a, b = channel(from, shift), channel(to, shift)
+    result = result + math.floor(a + (b - a) * amount + 0.5) * 2 ^ shift
+  end
+  return result
 end
 
 --- Border of the window. A float's title needs one, so 'rounded' when
@@ -602,8 +631,15 @@ end
 
 H.style_win = function(win)
   vim.wo[win].winfixbuf = true
-  vim.wo[win].winhighlight =
-    'NormalFloat:SlidedeckNormal,FloatBorder:SlidedeckBorder,FloatTitle:SlidedeckTitle'
+  vim.wo[win].winhighlight = table.concat({
+    'NormalFloat:SlidedeckNormal',
+    'FloatBorder:SlidedeckBorder',
+    'FloatTitle:SlidedeckTitle',
+    -- render-markdown.nvim's code backgrounds
+    'RenderMarkdownCode:SlidedeckCode',
+    'RenderMarkdownCodeBorder:SlidedeckCode',
+    'RenderMarkdownCodeInline:SlidedeckCodeInline',
+  }, ',')
   vim.wo[win][0].conceallevel = 2
   -- Keep markup concealed on the cursor line, in every mode
   vim.wo[win][0].concealcursor = 'nvic'

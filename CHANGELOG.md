@@ -28,3 +28,6 @@
   `window.backdrop` (default 60, `false` for none) and highlight groups
   `SlidedeckNormal`, `SlidedeckBorder`, `SlidedeckTitle` and
   `SlidedeckBackdrop`.
+- Code blocks and inline code drawn by render-markdown.nvim get a subtle
+  background in the slides (`SlidedeckCode`, `SlidedeckCodeInline`) instead
+  of its `ColorColumn`, and no colored fill around a code block's language.

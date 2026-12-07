@@ -26,7 +26,8 @@ Features:
 - Slides use the `markdown` filetype, so its syntax or tree-sitter
   highlighting, and any Markdown renderer you have, apply. Markup is
   concealed ('conceallevel' 2), on the cursor line too; with
-  render-markdown.nvim, its `anti_conceal` is turned off for the slides.
+  render-markdown.nvim, its `anti_conceal` and the fill around a code
+  block's language are turned off for the slides.
 
 # Dependencies ~
 
@@ -69,6 +70,10 @@ config can change it.
   background of `Normal`.
 - `SlidedeckTitle` - the title: the foreground of `FloatTitle` on the
   background of `Normal`.
+- `SlidedeckCode`, `SlidedeckCodeInline` - the background of code blocks
+  and inline code drawn by render-markdown.nvim, in place of its
+  `RenderMarkdownCode` and `RenderMarkdownCodeInline`. Default: the
+  background of `Normal`, 6% of the way to its foreground.
 - `SlidedeckBackdrop` - the backdrop that darkens the editor behind the
   window. Default: black. See `window.backdrop` in |Slidedeck.config|.
 
