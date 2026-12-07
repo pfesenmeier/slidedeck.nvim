@@ -97,6 +97,18 @@
 --- <
 --- This is two slides: "Slidedeck" and "Why".
 ---
+--- Front matter at the top of the file, between two `---` lines, is not a
+--- slide. Its `title` is the window's title; without one, the file's name
+--- is. >markdown
+---
+---   ---
+---   title: Markdown files as slides
+---   ---
+---
+---   # Slidedeck
+--- <
+--- Only `title` is read, as one line: plain, or in single or double quotes.
+---
 --- Text before the first heading is a slide of its own, unless it is blank.
 --- Blank lines at the start and end of a slide are left out.
 ---
@@ -223,7 +235,7 @@ Slidedeck.open = function(file)
     H.notify('no file to present', 'WARN')
     return false
   end
-  local slides = H.read_slides(file)
+  local slides, title = H.read_slides(file)
   if not slides or #slides == 0 then
     H.notify(('no slides in %s'):format(vim.fn.fnamemodify(file, ':~')), 'WARN')
     return false
@@ -231,7 +243,7 @@ Slidedeck.open = function(file)
 
   local state = H.state
   if file ~= state.file then state.index = 1 end
-  state.file, state.slides = file, slides
+  state.file, state.slides, state.title = file, slides, title
   state.index = math.min(math.max(state.index, 1), #slides)
 
   H.ensure_buf()
@@ -303,8 +315,9 @@ Slidedeck.go = function(index)
 end
 
 --- The presentation as it stands, for a statusline or scripts.
----@return table|nil state `{ file, slides, index }`: the file, its slides
----   as read last, and the current slide's index. Each slide is
+---@return table|nil state `{ file, title, slides, index }`: the file, the
+---   `title` of its front matter (nil without one), its slides as read
+---   last, and the current slide's index. Each slide is
 ---   `{ title, lines }`: its heading text (`''` without one) and its
 ---   lines. Nil before anything was opened.
 Slidedeck.get_state = function()
@@ -312,6 +325,7 @@ Slidedeck.get_state = function()
   local state = H.state
   return {
     file = state.file,
+    title = state.title,
     slides = vim.deepcopy(state.slides),
     index = state.index,
   }
@@ -326,6 +340,8 @@ H.state = {
   file = nil,
   slides = {},
   index = 1,
+  -- Title from the front matter
+  title = nil,
   buf = nil,
   -- The slide's window, the window around it with the border, and the
   -- backdrop over the editor
@@ -364,7 +380,43 @@ end
 H.read_slides = function(file)
   local ok, lines = pcall(vim.fn.readfile, file)
   if not ok then return nil end
-  return H.split(lines)
+  local title, body = H.front_matter(lines)
+  return H.split(body), title
+end
+
+--- Splits off front matter: a first line `---`, up to the next `---` or
+--- `...` line.
+---@param lines string[]
+---@return string|nil title Its `title`, nil without one.
+---@return string[] body The lines after it, or all lines without it.
+H.front_matter = function(lines)
+  if not (lines[1] or ''):find('^%-%-%-%s*$') then return nil, lines end
+  local close
+  for i = 2, #lines do
+    if lines[i]:find('^%-%-%-%s*$') or lines[i]:find('^%.%.%.%s*$') then
+      close = i
+      break
+    end
+  end
+  if not close then return nil, lines end
+
+  local title
+  for i = 2, close - 1 do
+    local value = lines[i]:match('^title:%s*(.-)%s*$')
+    if value then title = value end
+  end
+  if title then
+    local double = title:match('^"(.*)"$')
+    local single = title:match("^'(.*)'$")
+    if double then
+      title = double:gsub('\\"', '"')
+    elseif single then
+      title = single:gsub("''", "'")
+    end
+    -- A block scalar such as `>` or `|` is not read
+    if title == '' or title:find('^[>|]') then title = nil end
+  end
+  return title, vim.list_slice(lines, close + 1)
 end
 
 --- The heading level (1 or 2) of a line that starts a slide, else nil.
@@ -674,14 +726,14 @@ H.border = function()
   return 'rounded'
 end
 
---- Window title: the file name and the slide's position, e.g.
---- ` talk.md  2/5 `.
+--- Window title: the front matter's title, else the file name, and the
+--- slide's position, e.g. ` talk.md  2/5 `.
 ---@return string
 H.title = function()
   local state = H.state
   if not state.file or #state.slides == 0 then return ' Presentation ' end
   return (' %s  %d/%d '):format(
-    vim.fs.basename(state.file),
+    state.title or vim.fs.basename(state.file),
     state.index,
     #state.slides
   )
@@ -717,8 +769,10 @@ end
 --- slides. Keeps the slides read last when the file cannot be read now.
 H.show = function()
   local state = H.state
-  local slides = H.read_slides(state.file)
-  if slides and #slides > 0 then state.slides = slides end
+  local slides, title = H.read_slides(state.file)
+  if slides and #slides > 0 then
+    state.slides, state.title = slides, title
+  end
   state.index = math.min(math.max(state.index, 1), #state.slides)
   H.render()
 end

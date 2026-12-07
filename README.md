@@ -47,6 +47,14 @@ This is two slides: "Slidedeck" and "Why".
 
 - Deeper headings (`###` and on) stay inside their slide, and headings in
   fenced code blocks are ignored.
+- Front matter at the top, between two `---` lines, is not a slide. Its
+  `title` is shown at the top of the window, in place of the file name:
+
+  ```markdown
+  ---
+  title: Markdown files as slides
+  ---
+  ```
 - Text before the first heading is a slide of its own, unless it is blank.
   Blank lines at the start and end of a slide are left out.
 

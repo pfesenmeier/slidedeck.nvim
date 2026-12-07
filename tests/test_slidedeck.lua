@@ -175,6 +175,60 @@ T['slides']['are in get_state()'] = function()
   eq(state.index, 1)
 end
 
+T['front matter'] = new_set()
+
+local front_matter = function(lines)
+  return child.lua_get('{ Slidedeck.H.front_matter(...) }', { lines })
+end
+
+T['front matter']['is not a slide, and gives the title'] = function()
+  local file = new_deck({
+    '---',
+    'title: My talk',
+    '# not a slide',
+    '---',
+    '',
+    '# Intro',
+    '## End',
+  })
+  open(file)
+  eq(child.lua_get('#Slidedeck.get_state().slides'), 2)
+  eq(child.get_lines(), { '# Intro' })
+  eq(title(), ' My talk  1/2 ')
+  eq(child.lua_get('Slidedeck.get_state().title'), 'My talk')
+end
+
+T['front matter']['falls back to the file name'] = function()
+  open(new_deck({ '---', 'author: me', '---', '# Intro' }))
+  eq(title(), ' talk.md  1/1 ')
+  eq(child.lua_get('Slidedeck.get_state().title'), vim.NIL)
+end
+
+T['front matter']['reads quoted titles'] = function()
+  eq(front_matter({ '---', 'title: "Hi: \\"you\\""', '---' })[1], 'Hi: "you"')
+  eq(front_matter({ '---', "title: 'It''s'", '---' })[1], "It's")
+  eq(front_matter({ '---', 'title:   spaced  ', '...' })[1], 'spaced')
+  eq(front_matter({ '---', 'title: >', '  folded', '---' })[1], vim.NIL)
+end
+
+T['front matter']['needs to open and close the file'] = function()
+  -- not on the first line
+  eq(
+    front_matter({ '', '---', 'title: x', '---' }),
+    { vim.NIL, { '', '---', 'title: x', '---' } }
+  )
+  -- never closed
+  eq(front_matter({ '---', 'title: x' }), { vim.NIL, { '---', 'title: x' } })
+end
+
+T['front matter']['follows edits to the file'] = function()
+  local file = new_deck({ '---', 'title: Old', '---', '# A', '# B' })
+  open(file)
+  vim.fn.writefile({ '---', 'title: New', '---', '# A', '# B' }, file)
+  child.type_keys('l')
+  eq(title(), ' New  2/2 ')
+end
+
 T['navigation'] = new_set()
 
 T['navigation']['moves with l and h'] = function()

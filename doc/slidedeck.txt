@@ -99,6 +99,18 @@ slide. Lines in fenced code blocks are never headings. >markdown
 <
 This is two slides: "Slidedeck" and "Why".
 
+Front matter at the top of the file, between two `---` lines, is not a
+slide. Its `title` is the window's title; without one, the file's name
+is. >markdown
+
+  ---
+  title: Markdown files as slides
+  ---
+
+  # Slidedeck
+<
+Only `title` is read, as one line: plain, or in single or double quotes.
+
 Text before the first heading is a slide of its own, unless it is blank.
 Blank lines at the start and end of a slide are left out.
 
@@ -241,8 +253,9 @@ Parameters ~
                             `Slidedeck.get_state`()
 The presentation as it stands, for a statusline or scripts.
 Return ~
-`(table|nil)` state `{ file, slides, index }`: the file, its slides
-  as read last, and the current slide's index. Each slide is
+`(table|nil)` state `{ file, title, slides, index }`: the file, the
+  `title` of its front matter (nil without one), its slides as read
+  last, and the current slide's index. Each slide is
   `{ title, lines }`: its heading text (`''` without one) and its
   lines. Nil before anything was opened.
 
