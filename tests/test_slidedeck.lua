@@ -40,9 +40,12 @@ end
 local open = function(file) return child.lua_get([[Slidedeck.open(...)]], { file }) end
 local index = function() return child.lua_get([[Slidedeck.get_state().index]]) end
 local is_open = function() return child.lua_get([[Slidedeck.is_open()]]) end
+local frame_config = function()
+  return child.lua_get([[vim.api.nvim_win_get_config(Slidedeck.H.state.frame)]])
+end
 local title = function()
   local t =
-    child.lua_get([[vim.api.nvim_win_get_config(Slidedeck.H.state.win).title]])
+    child.lua_get([[vim.api.nvim_win_get_config(Slidedeck.H.state.frame).title]])
   -- a title is a list of { text, hl } chunks
   return t[1][1]
 end
@@ -301,32 +304,63 @@ T['window'] = new_set()
 T['window']['sizes itself from the config'] = function()
   setup({ window = { width = 30, height = 10 } })
   open(default_deck())
+  eq({ frame_config().width, frame_config().height }, { 30, 10 })
+  -- the slide is inside, less the padding
   local config = child.api.nvim_win_get_config(0)
-  eq(config.width, 30)
-  eq(config.height, 10)
+  eq({ config.width, config.height }, { 26, 8 })
+end
+
+T['window']['pads the slide inside the border'] = function()
+  setup({ window = { width = 40, height = 20, padding = { row = 2, col = 5 } } })
+  open(default_deck())
+  local frame, win = frame_config(), child.api.nvim_win_get_config(0)
+  eq({ win.width, win.height }, { 30, 16 })
+  -- one more for the border
+  eq(win.row - frame.row, 1 + 2)
+  eq(win.col - frame.col, 1 + 5)
+  eq(win.border, 'none')
+  eq(frame.focusable, false)
+  eq(frame.zindex < win.zindex, true)
+end
+
+T['window']['padding of 0 fills the frame'] = function()
+  setup({ window = { width = 40, height = 20, padding = { row = 0, col = 0 } } })
+  open(default_deck())
+  eq(child.api.nvim_win_get_config(0).width, 40)
+end
+
+T['window']['the frame goes with the window'] = function()
+  open(default_deck())
+  local frame = child.lua_get('Slidedeck.H.state.frame')
+  child.type_keys('q')
+  eq(child.api.nvim_win_is_valid(frame), false)
+  open(default_deck())
+  frame = child.lua_get('Slidedeck.H.state.frame')
+  child.cmd('close')
+  child.poke_eventloop()
+  eq(child.api.nvim_win_is_valid(frame), false)
 end
 
 T['window']['takes fractions of the editor'] = function()
   setup({ window = { width = 0.5, height = 0.5 } })
   open(default_deck())
-  local config = child.api.nvim_win_get_config(0)
-  eq(config.width, math.floor(child.o.columns * 0.5))
+  eq(frame_config().width, math.floor(child.o.columns * 0.5))
 end
 
 T['window']['has rounded corners without winborder'] = function()
   child.o.winborder = ''
   open(default_deck())
-  eq(child.api.nvim_win_get_config(0).border[1], '╭')
+  eq(frame_config().border[1], '╭')
 end
 
 T['window']['follows winborder, then the config'] = function()
   child.o.winborder = 'double'
   open(default_deck())
-  eq(child.api.nvim_win_get_config(0).border[1], '╔')
+  eq(frame_config().border[1], '╔')
   child.lua('Slidedeck.close()')
   setup({ window = { border = 'single' } })
   open(default_deck())
-  eq(child.api.nvim_win_get_config(0).border[1], '┌')
+  eq(frame_config().border[1], '┌')
 end
 
 T['editing'] = new_set()
@@ -434,7 +468,7 @@ T['window']['darkens the editor with a backdrop'] = function()
   open(default_deck())
   local win = backdrop()
   eq(win_valid(win), true)
-  eq(child.api.nvim_win_get_option(win, 'winblend'), 50)
+  eq(child.api.nvim_win_get_option(win, 'winblend'), 40)
   eq(child.api.nvim_win_get_config(win).focusable, false)
   eq(child.api.nvim_win_get_config(win).width, child.o.columns)
   eq(
@@ -469,7 +503,8 @@ T['window']['backdrop = false shows none'] = function()
   setup({ window = { backdrop = false } })
   open(default_deck())
   eq(backdrop(), vim.NIL)
-  eq(#child.api.nvim_list_wins(), 2)
+  -- the editor's, the frame and the slide's
+  eq(#child.api.nvim_list_wins(), 3)
 end
 
 T['window']['uses the editor background'] = function()
@@ -512,7 +547,8 @@ T['window']['follows a resize'] = function()
   open(default_deck())
   child.o.columns = child.o.columns + 40
   child.api.nvim_exec_autocmds('VimResized', {})
-  eq(child.api.nvim_win_get_width(0), math.floor(child.o.columns * 0.5))
+  eq(frame_config().width, math.floor(child.o.columns * 0.5))
+  eq(child.api.nvim_win_get_width(0), math.floor(child.o.columns * 0.5) - 4)
 end
 
 return T

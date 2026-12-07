@@ -25,9 +25,12 @@
   'winborder' sets a border (was `'single'`).
 - The window has the editor's background (`SlidedeckNormal`, linked to
   `Normal`), and a backdrop darkens the editor behind it. New option
-  `window.backdrop` (default 50, `false` for none) and highlight groups
+  `window.backdrop` (default 40, `false` for none) and highlight groups
   `SlidedeckNormal`, `SlidedeckBorder`, `SlidedeckTitle` and
   `SlidedeckBackdrop`.
 - Code blocks and inline code drawn by render-markdown.nvim get a subtle
   background in the slides (`SlidedeckCode`, `SlidedeckCodeInline`) instead
   of its `ColorColumn`, and no colored fill around a code block's language.
+- New `window.padding` option (default `{ row = 1, col = 2 }`): space
+  between the border and the slide. The border and title are drawn on a
+  window of their own, with the slide's window inside.

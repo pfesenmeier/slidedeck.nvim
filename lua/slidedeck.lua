@@ -130,6 +130,9 @@ local H = {}
 --- `backdrop` darkens the editor behind the window: it is the 'winblend' of
 --- a `SlidedeckBackdrop` window over it, from 0 (black) to 100 (no change).
 --- `false` shows no backdrop. Blending needs 'termguicolors'.
+--- `padding` is the space between the border and the slide: `row` lines at
+--- the top and bottom, `col` columns at the left and right. The border and
+--- title are on a window of their own, with the slide's window inside.
 ---
 --- Default values:
 ---@eval return MiniDoc.afterlines_to_code(MiniDoc.current.eval_section)
@@ -153,7 +156,9 @@ Slidedeck.config = {
     height = 0.8,
     border = nil,
     -- Blend of the backdrop darkening the editor: lower is darker
-    backdrop = 50,
+    backdrop = 40,
+    -- Space between the border and the slide
+    padding = { row = 1, col = 2 },
   },
 }
 --minidoc_afterlines_end
@@ -188,7 +193,10 @@ Slidedeck.setup = function(config)
     callback = function()
       if not Slidedeck.is_open() then return end
       vim.api.nvim_win_set_config(H.state.win, H.win_config())
-      if H.backdrop_is_open() then
+      if H.is_valid(H.state.frame) then
+        vim.api.nvim_win_set_config(H.state.frame, H.frame_config())
+      end
+      if H.is_valid(H.state.backdrop) then
         vim.api.nvim_win_set_config(H.state.backdrop, H.backdrop_config())
       end
     end,
@@ -232,17 +240,20 @@ Slidedeck.open = function(file)
   else
     H.set_hl()
     H.open_backdrop()
+    H.open_frame()
     state.win = vim.api.nvim_open_win(state.buf, true, H.win_config())
     H.style_win(state.win)
-    -- The backdrop goes with the window, however it is closed
+    -- The frame and backdrop go with the window, however it is closed
     vim.api.nvim_create_autocmd('WinClosed', {
       pattern = tostring(state.win),
       once = true,
       callback = function()
-        -- Not the backdrop of a window opened again by then
-        local backdrop = state.backdrop
+        -- Not those of a window opened again by then
+        local frame, backdrop = state.frame, state.backdrop
         vim.schedule(function()
-          if state.backdrop == backdrop then H.close_backdrop() end
+          if state.frame == frame and state.backdrop == backdrop then
+            H.close_extras()
+          end
         end)
       end,
     })
@@ -256,7 +267,7 @@ end
 Slidedeck.close = function()
   if Slidedeck.is_open() then vim.api.nvim_win_close(H.state.win, true) end
   H.state.win = nil
-  H.close_backdrop()
+  H.close_extras()
 end
 
 --- Closes the window when it is open, and opens it otherwise.
@@ -311,8 +322,17 @@ end
 H.default_config = vim.deepcopy(Slidedeck.config)
 
 -- The file and slide survive closing the window; the buffer does not
-H.state =
-  { file = nil, slides = {}, index = 1, buf = nil, win = nil, backdrop = nil }
+H.state = {
+  file = nil,
+  slides = {},
+  index = 1,
+  buf = nil,
+  -- The slide's window, the window around it with the border, and the
+  -- backdrop over the editor
+  win = nil,
+  frame = nil,
+  backdrop = nil,
+}
 
 H.ns = vim.api.nvim_create_namespace('Slidedeck')
 
@@ -497,24 +517,72 @@ H.size = function(value, total)
   return math.max(1, math.min(value, total - 2))
 end
 
---- Config for |nvim_open_win()|: centered in the editor.
+--- Config for the frame: the window with the border and title, centered in
+--- the editor.
 ---@return table
-H.win_config = function()
+H.frame_config = function()
   local window = H.get_config().window
   local lines = vim.o.lines - vim.o.cmdheight
   local width, height =
     H.size(window.width, vim.o.columns), H.size(window.height, lines)
-  return {
+  local config = {
     relative = 'editor',
     width = width,
     height = height,
     row = math.floor((lines - height) / 2) - 1,
     col = math.floor((vim.o.columns - width) / 2),
     border = H.border(),
-    title = H.title(),
-    title_pos = 'center',
+    style = 'minimal',
+    focusable = false,
+    zindex = 49,
+  }
+  if config.border ~= 'none' then
+    config.title, config.title_pos = H.title(), 'center'
+  end
+  return config
+end
+
+--- Config for the slide's window: inside the frame, less the padding.
+---@return table
+H.win_config = function()
+  local frame = H.frame_config()
+  local padding = H.get_config().window.padding or {}
+  local pad_row, pad_col = padding.row or 0, padding.col or 0
+  local edge = frame.border == 'none' and 0 or 1
+  local width = math.max(1, frame.width - 2 * pad_col)
+  local height = math.max(1, frame.height - 2 * pad_row)
+  return {
+    relative = 'editor',
+    width = width,
+    height = height,
+    row = frame.row + edge + math.floor((frame.height - height) / 2),
+    col = frame.col + edge + math.floor((frame.width - width) / 2),
+    border = 'none',
     zindex = 50,
   }
+end
+
+---@param win integer|nil
+---@return boolean
+H.is_valid = function(win) return win ~= nil and vim.api.nvim_win_is_valid(win) end
+
+--- Opens the frame, unless it is open.
+H.open_frame = function()
+  if H.is_valid(H.state.frame) then return end
+  local buf = vim.api.nvim_create_buf(false, true)
+  vim.bo[buf].bufhidden = 'wipe'
+  local win = vim.api.nvim_open_win(buf, false, H.frame_config())
+  vim.wo[win].winhighlight = H.winhighlight
+  vim.wo[win].fillchars = 'eob: '
+  H.state.frame = win
+end
+
+--- Closes the frame and the backdrop.
+H.close_extras = function()
+  for _, key in ipairs({ 'frame', 'backdrop' }) do
+    if H.is_valid(H.state[key]) then vim.api.nvim_win_close(H.state[key], true) end
+    H.state[key] = nil
+  end
 end
 
 --- Config for the backdrop: the whole editor, below the slides.
@@ -533,16 +601,11 @@ H.backdrop_config = function()
   }
 end
 
----@return boolean
-H.backdrop_is_open = function()
-  return H.state.backdrop ~= nil and vim.api.nvim_win_is_valid(H.state.backdrop)
-end
-
 --- Opens the window that darkens the editor, unless `window.backdrop` is
 --- false or it is open.
 H.open_backdrop = function()
   local blend = H.get_config().window.backdrop
-  if blend == false or blend == nil or H.backdrop_is_open() then return end
+  if blend == false or blend == nil or H.is_valid(H.state.backdrop) then return end
   local buf = vim.api.nvim_create_buf(false, true)
   vim.bo[buf].bufhidden = 'wipe'
   local win = vim.api.nvim_open_win(buf, false, H.backdrop_config())
@@ -550,11 +613,6 @@ H.open_backdrop = function()
     'Normal:SlidedeckBackdrop,NormalFloat:SlidedeckBackdrop,EndOfBuffer:SlidedeckBackdrop'
   vim.wo[win].winblend = math.min(math.max(blend, 0), 100)
   H.state.backdrop = win
-end
-
-H.close_backdrop = function()
-  if H.backdrop_is_open() then vim.api.nvim_win_close(H.state.backdrop, true) end
-  H.state.backdrop = nil
 end
 
 --- Defines the highlight groups that are not defined. See |Slidedeck|.
@@ -629,17 +687,20 @@ H.title = function()
   )
 end
 
+-- Highlight groups of the slide's window and the frame
+H.winhighlight = table.concat({
+  'NormalFloat:SlidedeckNormal',
+  'FloatBorder:SlidedeckBorder',
+  'FloatTitle:SlidedeckTitle',
+  -- render-markdown.nvim's code backgrounds
+  'RenderMarkdownCode:SlidedeckCode',
+  'RenderMarkdownCodeBorder:SlidedeckCode',
+  'RenderMarkdownCodeInline:SlidedeckCodeInline',
+}, ',')
+
 H.style_win = function(win)
   vim.wo[win].winfixbuf = true
-  vim.wo[win].winhighlight = table.concat({
-    'NormalFloat:SlidedeckNormal',
-    'FloatBorder:SlidedeckBorder',
-    'FloatTitle:SlidedeckTitle',
-    -- render-markdown.nvim's code backgrounds
-    'RenderMarkdownCode:SlidedeckCode',
-    'RenderMarkdownCodeBorder:SlidedeckCode',
-    'RenderMarkdownCodeInline:SlidedeckCodeInline',
-  }, ',')
+  vim.wo[win].winhighlight = H.winhighlight
   vim.wo[win][0].conceallevel = 2
   -- Keep markup concealed on the cursor line, in every mode
   vim.wo[win][0].concealcursor = 'nvic'
@@ -672,7 +733,12 @@ H.render = function()
   vim.bo[state.buf].modifiable = false
   vim.bo[state.buf].modified = false
 
-  vim.api.nvim_win_set_config(state.win, { title = H.title(), title_pos = 'center' })
+  if H.is_valid(state.frame) and H.frame_config().title then
+    vim.api.nvim_win_set_config(
+      state.frame,
+      { title = H.title(), title_pos = 'center' }
+    )
+  end
   vim.api.nvim_win_set_cursor(state.win, { 1, 0 })
   H.space_headings()
   vim.api.nvim_win_call(

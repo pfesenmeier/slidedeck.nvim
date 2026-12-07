@@ -131,6 +131,9 @@ fraction of the editor when at most 1, and columns or lines otherwise.
 `backdrop` darkens the editor behind the window: it is the 'winblend' of
 a `SlidedeckBackdrop` window over it, from 0 (black) to 100 (no change).
 `false` shows no backdrop. Blending needs 'termguicolors'.
+`padding` is the space between the border and the slide: `row` lines at
+the top and bottom, `col` columns at the left and right. The border and
+title are on a window of their own, with the slide's window inside.
 
 Default values:
 >lua
@@ -154,7 +157,9 @@ Default values:
       height = 0.8,
       border = nil,
       -- Blend of the backdrop darkening the editor: lower is darker
-      backdrop = 50,
+      backdrop = 40,
+      -- Space between the border and the slide
+      padding = { row = 1, col = 2 },
     },
   }
 <
