@@ -62,7 +62,7 @@ This is two slides: "Slidedeck" and "Why".
 
 Install a Markdown renderer to draw tables, code blocks and headings. For
 example [render-markdown.nvim](https://github.com/MeanderingProgrammer/render-markdown.nvim),
-which renders the slide buffer with no extra setup:
+which renders the slide buffer with no slidedeck setup:
 
 ```lua
 vim.pack.add({
@@ -72,6 +72,19 @@ vim.pack.add({
 require('render-markdown').setup({})
 require('slidedeck').setup()
 ```
+
+render-markdown has its own
+[requirements](https://github.com/MeanderingProgrammer/render-markdown.nvim#requirements).
+On Neovim 0.12:
+
+- The `markdown` and `markdown_inline` tree-sitter parsers it needs come
+  with Neovim, so nvim-treesitter is not needed.
+- Its icons for headings, callouts and checkboxes need a
+  [Nerd Font](https://www.nerdfonts.com/) in your terminal. Without one they
+  show as boxes, unless you turn them off in its config.
+- The rest is optional: mini.icons or nvim-web-devicons for an icon above
+  code blocks, and the `html`, `latex` and `yaml` parsers for HTML comments,
+  math and front matter.
 
 render-markdown normally shows the raw Markdown of the line under the cursor
 (`anti_conceal`). Slidedeck turns that off for the slides only, so they stay
