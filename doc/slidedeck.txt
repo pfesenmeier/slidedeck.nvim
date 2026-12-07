@@ -56,7 +56,7 @@ The functions also work without setup, with the default config.
 # Commands ~
 
 - `:Slidedeck [file]` - toggle the presentation of `file`, or of
-  `file` from the config, or of the current buffer's file.
+  the file presented last, or of `file` from the config.
 
 # Mappings ~
 
@@ -135,8 +135,8 @@ Module config
 # Options ~
 
 `file` - Markdown file to present when |Slidedeck.open()| gets
-none. `nil` means the current buffer's file at the time of opening (the
-file presented last, when that is the presentation window).
+none and no file has been presented yet. After that, the file presented
+last is opened again.
 
 `mappings` - keys in the presentation window, each a key or a list of
 keys. `next` and `prev` take a count. Use an empty list to map nothing.
@@ -162,7 +162,7 @@ it is open. They are set back when it closes.
 Default values:
 >lua
   Slidedeck.config = {
-    -- Markdown file to present; nil for the current buffer's file
+    -- Markdown file to present when none has been yet
     file = nil,
 
     -- Keys in the presentation window
@@ -214,7 +214,8 @@ Warns and opens nothing when the file cannot be read or has no slides.
 
 Parameters ~
 {file} `(string|nil)` Markdown file. Default: `file` of
-  |Slidedeck.config|, else the current buffer's file.
+  file presented last, else `file` of |Slidedeck.config|. Without either,
+  it warns how to start one.
 Return ~
 `(boolean)` opened Whether the window is open now.
 

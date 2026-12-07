@@ -16,6 +16,9 @@
   open.
 - In nvright, the slide window is handed to the GUI, which draws it as
   rendered Markdown.
+- Without a file, `open()`, `toggle()` and `:Slidedeck` bring back the file
+  presented last, else `file` from the config, and no longer use the current
+  buffer's file. With neither, they warn how to start: `:Slidedeck <file>`.
 
 - Moved from outland.nvim, where it was `outland.presentation`, and before
   that from huey, where it was `huey.presentation`. The module is now

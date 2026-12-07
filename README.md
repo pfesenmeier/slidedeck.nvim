@@ -29,7 +29,7 @@ Present a Markdown file as slides in a floating window. See
 
 | Command | Action |
 | --- | --- |
-| `:Slidedeck [file]` | Toggle the presentation of `file`, of `file` from the config, or of the current buffer's file |
+| `:Slidedeck [file]` | Toggle the presentation of `file`, of the file presented last, or of `file` from the config |
 
 ## Slides
 
@@ -130,7 +130,7 @@ vim.keymap.set('n', '<Leader>tp', function() Slidedeck.toggle() end,
 
 ```lua
 {
-  -- Markdown file to present; nil for the current buffer's file
+  -- Markdown file to present when none has been yet
   file = nil,
 
   -- Keys in the presentation window
