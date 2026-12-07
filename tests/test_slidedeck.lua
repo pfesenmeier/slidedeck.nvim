@@ -313,10 +313,20 @@ T['window']['takes fractions of the editor'] = function()
   eq(config.width, math.floor(child.o.columns * 0.5))
 end
 
-T['window']['has a border even without winborder'] = function()
+T['window']['has rounded corners without winborder'] = function()
   child.o.winborder = ''
   open(default_deck())
-  eq(type(child.api.nvim_win_get_config(0).border), 'table')
+  eq(child.api.nvim_win_get_config(0).border[1], '╭')
+end
+
+T['window']['follows winborder, then the config'] = function()
+  child.o.winborder = 'double'
+  open(default_deck())
+  eq(child.api.nvim_win_get_config(0).border[1], '╔')
+  child.lua('Slidedeck.close()')
+  setup({ window = { border = 'single' } })
+  open(default_deck())
+  eq(child.api.nvim_win_get_config(0).border[1], '┌')
 end
 
 T['editing'] = new_set()

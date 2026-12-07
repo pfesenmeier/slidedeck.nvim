@@ -115,7 +115,7 @@ local H = {}
 --- `window` - size and border of the float. `width` and `height` are a
 --- fraction of the editor when at most 1, and columns or lines otherwise.
 --- `border` is passed to |nvim_open_win()|; `nil` uses 'winborder', or
---- `'single'` when that is empty, since the title needs a border.
+--- `'rounded'` when that is empty, since the title needs a border.
 Slidedeck.config = {
   -- Markdown file to present; nil for the current buffer's file
   file = nil,
@@ -469,7 +469,7 @@ H.win_config = function()
   }
 end
 
---- Border of the window. A float's title needs one, so 'single' when
+--- Border of the window. A float's title needs one, so 'rounded' when
 --- neither the config nor 'winborder' sets one.
 ---@return string|string[]
 H.border = function()
@@ -478,7 +478,7 @@ H.border = function()
   if vim.o.winborder ~= '' and vim.o.winborder ~= 'none' then
     return vim.o.winborder
   end
-  return 'single'
+  return 'rounded'
 end
 
 --- Window title: the file name and the slide's position, e.g.

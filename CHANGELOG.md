@@ -21,3 +21,5 @@
   `{ title, lines }`.
 - New `heading_gap` option (default 1): blank virtual lines below every
   heading. The window no longer shows `~` past the end of a slide.
+- The window has rounded corners when neither `window.border` nor
+  'winborder' sets a border (was `'single'`).
