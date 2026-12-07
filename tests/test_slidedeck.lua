@@ -425,6 +425,68 @@ T['window']['hides the end-of-buffer tildes'] = function()
   eq(child.wo.fillchars:find('eob: ') ~= nil, true)
 end
 
+local backdrop = function() return child.lua_get('Slidedeck.H.state.backdrop') end
+local win_valid = function(win) return child.api.nvim_win_is_valid(win) end
+
+T['window']['darkens the editor with a backdrop'] = function()
+  open(default_deck())
+  local win = backdrop()
+  eq(win_valid(win), true)
+  eq(child.api.nvim_win_get_option(win, 'winblend'), 60)
+  eq(child.api.nvim_win_get_config(win).focusable, false)
+  eq(child.api.nvim_win_get_config(win).width, child.o.columns)
+  eq(
+    child.api.nvim_win_get_config(win).zindex
+      < child.api.nvim_win_get_config(0).zindex,
+    true
+  )
+  helpers.expect.match(
+    child.api.nvim_win_get_option(win, 'winhighlight'),
+    'SlidedeckBackdrop'
+  )
+  child.type_keys('q')
+  eq(win_valid(win), false)
+end
+
+T['window']['closes the backdrop with :close too'] = function()
+  open(default_deck())
+  local win = backdrop()
+  child.cmd('close')
+  child.poke_eventloop()
+  eq(win_valid(win), false)
+  -- toggling quickly keeps the new backdrop
+  child.lua(
+    'Slidedeck.toggle(...); Slidedeck.toggle(); Slidedeck.toggle(...)',
+    { default_deck() }
+  )
+  child.poke_eventloop()
+  eq(win_valid(backdrop()), true)
+end
+
+T['window']['backdrop = false shows none'] = function()
+  setup({ window = { backdrop = false } })
+  open(default_deck())
+  eq(backdrop(), vim.NIL)
+  eq(#child.api.nvim_list_wins(), 2)
+end
+
+T['window']['uses the editor background'] = function()
+  open(default_deck())
+  helpers.expect.match(child.wo.winhighlight, 'NormalFloat:SlidedeckNormal')
+  local hl = function(name)
+    return child.api.nvim_get_hl(0, { name = name, link = false })
+  end
+  eq(hl('SlidedeckNormal').bg, hl('Normal').bg)
+  eq(hl('SlidedeckBorder').bg, hl('Normal').bg)
+  eq(hl('SlidedeckBorder').fg, hl('FloatBorder').fg)
+end
+
+T['window']['keeps highlight groups set by the user'] = function()
+  child.api.nvim_set_hl(0, 'SlidedeckNormal', { bg = '#123456' })
+  open(default_deck())
+  eq(child.api.nvim_get_hl(0, { name = 'SlidedeckNormal' }).bg, 0x123456)
+end
+
 T['window']['follows a resize'] = function()
   setup({ window = { width = 0.5, height = 0.5 } })
   open(default_deck())

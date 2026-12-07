@@ -23,3 +23,8 @@
   heading. The window no longer shows `~` past the end of a slide.
 - The window has rounded corners when neither `window.border` nor
   'winborder' sets a border (was `'single'`).
+- The window has the editor's background (`SlidedeckNormal`, linked to
+  `Normal`), and a backdrop darkens the editor behind it. New option
+  `window.backdrop` (default 60, `false` for none) and highlight groups
+  `SlidedeckNormal`, `SlidedeckBorder`, `SlidedeckTitle` and
+  `SlidedeckBackdrop`.

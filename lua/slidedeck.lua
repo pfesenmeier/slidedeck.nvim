@@ -59,8 +59,17 @@
 ---
 --- # Highlight groups ~
 ---
---- The window uses `NormalFloat` and `FloatBorder`, and its title
---- `FloatTitle`, like any float.
+--- Each group is set only when it is not defined, so a color scheme or your
+--- config can change it.
+---
+--- - `SlidedeckNormal` - the slides. Default: linked to `Normal`, so the
+---   window has the editor's background instead of the float's.
+--- - `SlidedeckBorder` - the border: the foreground of `FloatBorder` on the
+---   background of `Normal`.
+--- - `SlidedeckTitle` - the title: the foreground of `FloatTitle` on the
+---   background of `Normal`.
+--- - `SlidedeckBackdrop` - the backdrop that darkens the editor behind the
+---   window. Default: black. See `window.backdrop` in |Slidedeck.config|.
 ---@tag Slidedeck
 
 --- # Slides ~
@@ -116,6 +125,9 @@ local H = {}
 --- fraction of the editor when at most 1, and columns or lines otherwise.
 --- `border` is passed to |nvim_open_win()|; `nil` uses 'winborder', or
 --- `'rounded'` when that is empty, since the title needs a border.
+--- `backdrop` darkens the editor behind the window: it is the 'winblend' of
+--- a `SlidedeckBackdrop` window over it, from 0 (black) to 100 (no change).
+--- `false` shows no backdrop. Blending needs 'termguicolors'.
 Slidedeck.config = {
   -- Markdown file to present; nil for the current buffer's file
   file = nil,
@@ -130,11 +142,13 @@ Slidedeck.config = {
   -- Blank lines shown below every heading, on top of those in the file
   heading_gap = 1,
 
-  -- Size and border of the floating window
+  -- Size, border and backdrop of the floating window
   window = {
     width = 0.8,
     height = 0.8,
     border = nil,
+    -- Blend of the backdrop darkening the editor: lower is darker
+    backdrop = 60,
   },
 }
 --minidoc_afterlines_end
@@ -169,7 +183,15 @@ Slidedeck.setup = function(config)
     callback = function()
       if not Slidedeck.is_open() then return end
       vim.api.nvim_win_set_config(H.state.win, H.win_config())
+      if H.backdrop_is_open() then
+        vim.api.nvim_win_set_config(H.state.backdrop, H.backdrop_config())
+      end
     end,
+  })
+  vim.api.nvim_create_autocmd('ColorScheme', {
+    group = group,
+    desc = 'Set the Slidedeck highlight groups again',
+    callback = H.set_hl,
   })
 end
 
@@ -203,8 +225,22 @@ Slidedeck.open = function(file)
   if Slidedeck.is_open() then
     vim.api.nvim_set_current_win(state.win)
   else
+    H.set_hl()
+    H.open_backdrop()
     state.win = vim.api.nvim_open_win(state.buf, true, H.win_config())
     H.style_win(state.win)
+    -- The backdrop goes with the window, however it is closed
+    vim.api.nvim_create_autocmd('WinClosed', {
+      pattern = tostring(state.win),
+      once = true,
+      callback = function()
+        -- Not the backdrop of a window opened again by then
+        local backdrop = state.backdrop
+        vim.schedule(function()
+          if state.backdrop == backdrop then H.close_backdrop() end
+        end)
+      end,
+    })
   end
   H.render()
   return true
@@ -215,6 +251,7 @@ end
 Slidedeck.close = function()
   if Slidedeck.is_open() then vim.api.nvim_win_close(H.state.win, true) end
   H.state.win = nil
+  H.close_backdrop()
 end
 
 --- Closes the window when it is open, and opens it otherwise.
@@ -269,7 +306,8 @@ end
 H.default_config = vim.deepcopy(Slidedeck.config)
 
 -- The file and slide survive closing the window; the buffer does not
-H.state = { file = nil, slides = {}, index = 1, buf = nil, win = nil }
+H.state =
+  { file = nil, slides = {}, index = 1, buf = nil, win = nil, backdrop = nil }
 
 H.ns = vim.api.nvim_create_namespace('Slidedeck')
 
@@ -466,7 +504,75 @@ H.win_config = function()
     border = H.border(),
     title = H.title(),
     title_pos = 'center',
+    zindex = 50,
   }
+end
+
+--- Config for the backdrop: the whole editor, below the slides.
+---@return table
+H.backdrop_config = function()
+  return {
+    relative = 'editor',
+    row = 0,
+    col = 0,
+    width = vim.o.columns,
+    height = vim.o.lines,
+    style = 'minimal',
+    border = 'none',
+    focusable = false,
+    zindex = 45,
+  }
+end
+
+---@return boolean
+H.backdrop_is_open = function()
+  return H.state.backdrop ~= nil and vim.api.nvim_win_is_valid(H.state.backdrop)
+end
+
+--- Opens the window that darkens the editor, unless `window.backdrop` is
+--- false or it is open.
+H.open_backdrop = function()
+  local blend = H.get_config().window.backdrop
+  if blend == false or blend == nil or H.backdrop_is_open() then return end
+  local buf = vim.api.nvim_create_buf(false, true)
+  vim.bo[buf].bufhidden = 'wipe'
+  local win = vim.api.nvim_open_win(buf, false, H.backdrop_config())
+  vim.wo[win].winhighlight =
+    'Normal:SlidedeckBackdrop,NormalFloat:SlidedeckBackdrop,EndOfBuffer:SlidedeckBackdrop'
+  vim.wo[win].winblend = math.min(math.max(blend, 0), 100)
+  H.state.backdrop = win
+end
+
+H.close_backdrop = function()
+  if H.backdrop_is_open() then vim.api.nvim_win_close(H.state.backdrop, true) end
+  H.state.backdrop = nil
+end
+
+--- Defines the highlight groups that are not defined. See |Slidedeck|.
+H.set_hl = function()
+  local get = function(name)
+    return vim.api.nvim_get_hl(0, { name = name, link = false })
+  end
+  local normal, border, title = get('Normal'), get('FloatBorder'), get('FloatTitle')
+  local set = function(name, hl)
+    hl.default = true
+    vim.api.nvim_set_hl(0, name, hl)
+  end
+  set('SlidedeckNormal', { link = 'Normal' })
+  set('SlidedeckBorder', {
+    fg = border.fg,
+    bg = normal.bg,
+    ctermfg = border.ctermfg,
+    ctermbg = normal.ctermbg,
+  })
+  set('SlidedeckTitle', {
+    fg = title.fg,
+    bg = normal.bg,
+    ctermfg = title.ctermfg,
+    ctermbg = normal.ctermbg,
+    bold = title.bold,
+  })
+  set('SlidedeckBackdrop', { bg = '#000000', ctermbg = 0 })
 end
 
 --- Border of the window. A float's title needs one, so 'rounded' when
@@ -496,6 +602,8 @@ end
 
 H.style_win = function(win)
   vim.wo[win].winfixbuf = true
+  vim.wo[win].winhighlight =
+    'NormalFloat:SlidedeckNormal,FloatBorder:SlidedeckBorder,FloatTitle:SlidedeckTitle'
   vim.wo[win][0].conceallevel = 2
   -- Keep markup concealed on the cursor line, in every mode
   vim.wo[win][0].concealcursor = 'nvic'

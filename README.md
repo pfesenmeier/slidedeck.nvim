@@ -112,15 +112,31 @@ vim.keymap.set('n', '<Leader>tp', function() Slidedeck.toggle() end,
   -- Blank lines shown below every heading, on top of those in the file
   heading_gap = 1,
 
-  -- Size and border of the floating window. Sizes up to 1 are a fraction of
+  -- Size, border and backdrop of the floating window. Sizes up to 1 are a fraction of
   -- the editor; a nil border uses 'winborder', else 'rounded'.
   window = {
     width = 0.8,
     height = 0.8,
     border = nil,
+    -- Blend of the backdrop darkening the editor: lower is darker; false
+    -- for none
+    backdrop = 60,
   },
 }
 ```
+
+## Highlight groups
+
+The window has the editor's background, and a backdrop darkens the editor
+behind it. Each group is set only when it is not defined already, so you can
+set your own:
+
+| Group | Default |
+| --- | --- |
+| `SlidedeckNormal` | Linked to `Normal` |
+| `SlidedeckBorder` | `FloatBorder` foreground on the `Normal` background |
+| `SlidedeckTitle` | `FloatTitle` foreground on the `Normal` background |
+| `SlidedeckBackdrop` | Black, blended by `window.backdrop` |
 
 ## Similar plugins
 

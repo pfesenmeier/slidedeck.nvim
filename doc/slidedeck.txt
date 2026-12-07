@@ -60,8 +60,17 @@ are mapped for its buffer only.
 
 # Highlight groups ~
 
-The window uses `NormalFloat` and `FloatBorder`, and its title
-`FloatTitle`, like any float.
+Each group is set only when it is not defined, so a color scheme or your
+config can change it.
+
+- `SlidedeckNormal` - the slides. Default: linked to `Normal`, so the
+  window has the editor's background instead of the float's.
+- `SlidedeckBorder` - the border: the foreground of `FloatBorder` on the
+  background of `Normal`.
+- `SlidedeckTitle` - the title: the foreground of `FloatTitle` on the
+  background of `Normal`.
+- `SlidedeckBackdrop` - the backdrop that darkens the editor behind the
+  window. Default: black. See `window.backdrop` in |Slidedeck.config|.
 
 ------------------------------------------------------------------------------
                                                               *Slidedeck-slides*
