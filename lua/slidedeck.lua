@@ -531,6 +531,10 @@ H.edit_keys = {
 --- render-markdown.nvim, for `buf` only: turns off its `anti_conceal`, and
 --- the fill around the language of a code block, which takes its color from
 --- the global `RenderMarkdownCode` and not from `SlidedeckCode`.
+---
+--- In nvright, which draws the slides itself, render-markdown is turned off
+--- for `buf`: its late render would move the text just before nvright's
+--- drawing replaces it.
 ---@param buf integer
 H.tune_renderers = function(buf)
   local rm_state = package.loaded['render-markdown.state']
@@ -539,6 +543,7 @@ H.tune_renderers = function(buf)
   end
   local ok, config = pcall(rm_state.get_config, buf)
   if not ok or type(config) ~= 'table' then return end
+  if rawget(_G, 'nvright_markdown') then config.enabled = false end
   if type(config.anti_conceal) == 'table' then
     config.anti_conceal.enabled = false
   end

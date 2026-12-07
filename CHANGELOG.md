@@ -16,6 +16,8 @@
   open.
 - In nvright, the slide window is handed to the GUI, which draws it as
   rendered Markdown.
+  render-markdown.nvim is turned off for the slides there, so the text
+  does not move as it renders just before nvright's drawing replaces it.
 - Without a file, `open()`, `toggle()` and `:Slidedeck` bring back the file
   presented last, else `file` from the config, and no longer use the current
   buffer's file. With neither, they warn how to start: `:Slidedeck <file>`.
