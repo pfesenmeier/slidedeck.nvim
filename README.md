@@ -13,9 +13,13 @@ Present a Markdown file as slides in a floating window. See
   [Slides](#slides).
 - Slides are shown as written, from the top left, and cannot be edited by
   accident: Insert mode keys do nothing in the window.
-- Move with `l` / `<Right>` and `h` / `<Left>`, with a count to skip. Close
-  with `q` / `<Esc>`.
-- Toggle the window: it comes back on the slide you left.
+- Move with `l` / `<Right>` / `<PageDown>` and `h` / `<Left>` / `<PageUp>`,
+  with a count to skip, so presentation remotes work. Close with `q` /
+  `<Esc>`.
+- Toggle the window: it comes back on the slide you left. Going to another
+  window, other than a floating one, closes it too.
+- Full screen with `window.fullscreen`: the window fills the editor, and the
+  statusline, tabline and command line are hidden while it is open.
 - The file is read from disk each time a slide is shown, so edits saved while
   presenting appear the next time you move.
 - Slides use the `markdown` filetype, so its highlighting and any Markdown
@@ -109,6 +113,9 @@ MiniDeps.add('pfesenmeier/slidedeck.nvim')
 
 ## Setup
 
+`:Slidedeck` works without setup. Call `setup()` to change the config and
+create the `Slidedeck` global:
+
 ```lua
 require('slidedeck').setup()
 
@@ -125,8 +132,8 @@ vim.keymap.set('n', '<Leader>tp', function() Slidedeck.toggle() end,
 
   -- Keys in the presentation window
   mappings = {
-    next = { 'l', '<Right>' },
-    prev = { 'h', '<Left>' },
+    next = { 'l', '<Right>', '<PageDown>' },
+    prev = { 'h', '<Left>', '<PageUp>' },
     close = { 'q', '<Esc>' },
   },
 
@@ -144,6 +151,8 @@ vim.keymap.set('n', '<Leader>tp', function() Slidedeck.toggle() end,
     backdrop = 30,
     -- Space between the border and the slide
     padding = { row = 1, col = 2 },
+    -- Fill the editor, and hide the statusline, tabline and command line
+    fullscreen = false,
   },
 }
 ```

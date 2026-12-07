@@ -68,16 +68,29 @@ local T = new_set({
 
 T['setup()'] = new_set()
 
-T['setup()']['creates the global and the command'] = function()
+T['setup()']['creates the global'] = function()
   eq(child.lua_get('type(_G.Slidedeck)'), 'table')
   eq(child.fn.exists(':Slidedeck'), 2)
+end
+
+T['setup()']['is not needed for the command'] = function()
+  child.setup()
+  eq(child.lua_get('type(_G.Slidedeck)'), 'nil')
+  eq(child.lua_get([[package.loaded.slidedeck == nil]]), true)
+  eq(child.fn.exists(':Slidedeck'), 2)
+  child.cmd('Slidedeck ' .. vim.fn.fnameescape(default_deck()))
+  eq(child.lua_get([[require('slidedeck').is_open()]]), true)
+  eq(child.get_lines(), { '# Intro', '', 'Hello' })
 end
 
 T['setup()']['merges the config over the defaults'] = function()
   setup({ window = { width = 40 } })
   eq(child.lua_get('Slidedeck.config.window.width'), 40)
   eq(child.lua_get('Slidedeck.config.window.height'), 0.8)
-  eq(child.lua_get('Slidedeck.config.mappings.next'), { 'l', '<Right>' })
+  eq(
+    child.lua_get('Slidedeck.config.mappings.next'),
+    { 'l', '<Right>', '<PageDown>' }
+  )
 end
 
 T['open()'] = new_set()
@@ -248,6 +261,14 @@ T['navigation']['moves with the arrow keys'] = function()
   eq(index(), 2)
 end
 
+T['navigation']['moves with the keys of presentation remotes'] = function()
+  open(default_deck())
+  child.type_keys('<PageDown>', '<PageDown>')
+  eq(index(), 3)
+  child.type_keys('<PageUp>')
+  eq(index(), 2)
+end
+
 T['navigation']['stops at the first and last slide'] = function()
   open(default_deck())
   child.type_keys('h')
@@ -343,6 +364,30 @@ T['closing']['opens again after the window is closed with :close'] = function()
   eq(is_open(), false)
   eq(open(file), true)
   eq(child.get_lines(), { '# Intro', '', 'Hello' })
+end
+
+T['closing']['going to another window closes the window'] = function()
+  open(default_deck())
+  child.type_keys('l')
+  child.cmd('wincmd p')
+  eq(is_open(), false)
+  eq(child.lua_get('Slidedeck.H.state.frame'), vim.NIL)
+  -- and it comes back on the same slide
+  open()
+  eq(index(), 2)
+end
+
+T['closing']['a floating window over it keeps it open'] = function()
+  open(default_deck())
+  local buf = child.api.nvim_create_buf(false, true)
+  child.api.nvim_open_win(
+    buf,
+    true,
+    { relative = 'editor', row = 1, col = 1, width = 10, height = 2, zindex = 60 }
+  )
+  eq(is_open(), true)
+  child.cmd('close')
+  eq(is_open(), true)
 end
 
 T['closing']['the command toggles'] = function()
@@ -441,6 +486,19 @@ T['editing']['the keys that start Insert mode do nothing'] = function()
   eq(child.fn.mode(), 'v')
   child.type_keys('<C-c>')
   eq(child.get_lines(), { '# Intro', '', 'Hello' })
+end
+
+T['editing']['Visual mode keeps its text objects and o'] = function()
+  open(default_deck())
+  child.api.nvim_win_set_cursor(0, { 3, 2 })
+  child.type_keys('v', 'i', 'w', 'y')
+  eq(child.fn.getreg('"'), 'Hello')
+  child.type_keys('v', 'a', 'w', 'y')
+  eq(child.fn.getreg('"'), 'Hello')
+  child.api.nvim_win_set_cursor(0, { 3, 1 })
+  child.type_keys('v', 'l', 'o')
+  eq(child.api.nvim_win_get_cursor(0), { 3, 1 })
+  child.type_keys('<Esc>')
 end
 
 T['editing']['changes are refused'] = function()
@@ -603,6 +661,34 @@ T['window']['follows a resize'] = function()
   child.api.nvim_exec_autocmds('VimResized', {})
   eq(frame_config().width, math.floor(child.o.columns * 0.5))
   eq(child.api.nvim_win_get_width(0), math.floor(child.o.columns * 0.5) - 4)
+end
+
+T['window']['fullscreen fills the editor'] = function()
+  child.o.laststatus, child.o.showtabline, child.o.cmdheight = 2, 2, 1
+  setup({ window = { fullscreen = true, padding = { row = 0, col = 0 } } })
+  open(default_deck())
+  eq({ child.o.laststatus, child.o.showtabline, child.o.cmdheight }, { 0, 0, 0 })
+  local frame = frame_config()
+  eq({ frame.row, frame.col }, { 0, 0 })
+  eq({ frame.width, frame.height }, { child.o.columns - 2, child.o.lines - 2 })
+  child.o.columns = child.o.columns + 10
+  child.api.nvim_exec_autocmds('VimResized', {})
+  eq(frame_config().width, child.o.columns - 2)
+  child.type_keys('q')
+  eq({ child.o.laststatus, child.o.showtabline, child.o.cmdheight }, { 2, 2, 1 })
+end
+
+T['window']['fullscreen sets the options back however it closes'] = function()
+  child.o.laststatus = 2
+  setup({ window = { fullscreen = true } })
+  open(default_deck())
+  child.cmd('close')
+  child.poke_eventloop()
+  eq(child.o.laststatus, 2)
+  -- not hidden at all without it
+  setup()
+  open(default_deck())
+  eq(child.o.laststatus, 2)
 end
 
 return T

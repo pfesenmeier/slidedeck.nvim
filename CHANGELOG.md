@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- `:Slidedeck` is defined by `plugin/slidedeck.lua`, so it works without
+  `setup()`, which now only sets the config and the `Slidedeck` global. The
+  resize and color scheme autocommands exist only while the window is open.
+- Visual mode keeps `i` and `a` text objects (`viw`, `vap`) and `o` / `O` in
+  the slides: only the Visual keys that change text do nothing.
+- Going to another window, other than a floating one, closes the
+  presentation instead of leaving it over the editor.
+- `<PageDown>` and `<PageUp>` move to the next and previous slide by
+  default, as presentation remotes send them.
+- New `window.fullscreen` option (default `false`): the window fills the
+  editor, and 'laststatus', 'showtabline' and 'cmdheight' are 0 while it is
+  open.
+
 - Moved from outland.nvim, where it was `outland.presentation`, and before
   that from huey, where it was `huey.presentation`. The module is now
   `require('slidedeck')`, its global `Slidedeck` and its command

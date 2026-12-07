@@ -20,9 +20,9 @@ documentation: deps
 	$(NVIM_EXEC) --headless --noplugin -u ./scripts/minimal_init.lua -c "luafile scripts/minidoc.lua" -c "qa!"
 
 lint:
-	stylua --check lua tests scripts
+	stylua --check lua plugin tests scripts
 
 format:
-	stylua lua tests scripts
+	stylua lua plugin tests scripts
 
 .PHONY: all deps test test_file documentation lint format
