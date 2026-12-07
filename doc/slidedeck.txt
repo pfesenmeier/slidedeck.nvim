@@ -20,6 +20,9 @@ Features:
   `<PageDown>` and `<PageUp>`. Close with `q` / `<Esc>`. See
   |Slidedeck.config|.
 
+- A `<!-- pause -->` line shows a slide in steps: what follows it
+  appears on the next move. See |Slidedeck-slides|.
+
 - Toggle the window: it comes back on the slide you left. Going to
   another window, other than a floating one, closes it too.
 
@@ -122,6 +125,27 @@ Only `title` is read, as one line: plain, or in single or double quotes.
 
 Text before the first heading is a slide of its own, unless it is blank.
 Blank lines at the start and end of a slide are left out.
+
+# Pauses ~
+
+A line that is only `<!-- pause -->` (outside code blocks) splits a slide
+into steps. The slide first shows what comes before the first pause;
+each move forward shows the text up to the next pause, and the move
+after the last step goes to the next slide. >markdown
+
+  ## Why
+
+  - One file per talk
+  <!-- pause -->
+  - Plain Markdown
+  <!-- pause -->
+
+  Any questions?
+<
+This slide takes three moves. The pause lines are never shown. Moving
+back hides the last step shown; from the first step it goes to the
+previous slide, shown whole. |Slidedeck.go()| shows the first step.
+A slide without pauses is one step.
 
 The slide's buffer is not 'modifiable', and the keys that start Insert
 or Replace mode do nothing in it, so a slide cannot be edited by
@@ -242,24 +266,27 @@ Return ~
 ------------------------------------------------------------------------------
                                                               *Slidedeck.next()*
                              `Slidedeck.next`({n})
-Shows the slide `n` after the current one, stopping at the last. Does
+Moves `n` steps forward: shows the next part of the slide, or the
+next slide after its last step, stopping at the end. See
+|Slidedeck-slides| for steps; a slide without pauses is one step. Does
 nothing when the window is closed.
 Parameters ~
-{n} `(integer|nil)` How many slides to move. Default: |v:count1|.
+{n} `(integer|nil)` How many steps to move. Default: |v:count1|.
 
 ------------------------------------------------------------------------------
                                                               *Slidedeck.prev()*
                              `Slidedeck.prev`({n})
-Shows the slide `n` before the current one, stopping at the first. Does
-nothing when the window is closed.
+Moves `n` steps back: hides the last step shown, or shows the previous
+slide whole from a slide's first step, stopping at the first step of
+the first slide. Does nothing when the window is closed.
 Parameters ~
-{n} `(integer|nil)` How many slides to move. Default: |v:count1|.
+{n} `(integer|nil)` How many steps to move. Default: |v:count1|.
 
 ------------------------------------------------------------------------------
                                                                 *Slidedeck.go()*
                             `Slidedeck.go`({index})
-Shows slide `index`, counted from 1, kept within the slides. Does nothing
-when the window is closed.
+Shows the first step of slide `index`, counted from 1, kept within the
+slides. Does nothing when the window is closed.
 Parameters ~
 {index} `(integer)`
 
@@ -268,11 +295,12 @@ Parameters ~
                             `Slidedeck.get_state`()
 The presentation as it stands, for a statusline or scripts.
 Return ~
-`(table|nil)` state `{ file, title, slides, index }`: the file, the
-  `title` of its front matter (nil without one), its slides as read
-  last, and the current slide's index. Each slide is
-  `{ title, lines }`: its heading text (`''` without one) and its
-  lines. Nil before anything was opened.
+`(table|nil)` state `{ file, title, slides, index, step }`: the
+  file, the `title` of its front matter (nil without one), its slides as
+  read last, the current slide's index and the step shown of it. Each
+  slide is `{ title, lines, steps }`: its heading text (`''` without
+  one), its lines without the pause lines, and for each step the number
+  of lines it shows. Nil before anything was opened.
 
 
  vim:tw=78:ts=8:noet:ft=help:norl:

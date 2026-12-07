@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A `<!-- pause -->` line splits a slide into steps, shown one move at a
+  time. `next()` and `prev()` (and their counts) move by steps, `go()`
+  shows a slide's first step, and `get_state()` has the `step` shown and
+  each slide's `steps`.
 - `:Slidedeck` is defined by `plugin/slidedeck.lua`, so it works without
   `setup()`, which now only sets the config and the `Slidedeck` global. The
   resize and color scheme autocommands exist only while the window is open.

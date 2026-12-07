@@ -163,29 +163,29 @@ end
 
 T['slides']['split at level 1 and 2 headings'] = function()
   eq(split({ '# A', 'a', '## B', '### b', 'b', '# C' }), {
-    { title = 'A', lines = { '# A', 'a' } },
-    { title = 'B', lines = { '## B', '### b', 'b' } },
-    { title = 'C', lines = { '# C' } },
+    { title = 'A', lines = { '# A', 'a' }, steps = { 2 } },
+    { title = 'B', lines = { '## B', '### b', 'b' }, steps = { 3 } },
+    { title = 'C', lines = { '# C' }, steps = { 1 } },
   })
 end
 
 T['slides']['trim blank lines and skip blank ones'] = function()
   eq(split({ '', '', '# A', '', 'a', '', '', '## B', '' }), {
-    { title = 'A', lines = { '# A', '', 'a' } },
-    { title = 'B', lines = { '## B' } },
+    { title = 'A', lines = { '# A', '', 'a' }, steps = { 3 } },
+    { title = 'B', lines = { '## B' }, steps = { 1 } },
   })
 end
 
 T['slides']['keep text before the first heading'] = function()
   eq(split({ 'intro', '', '## B' }), {
-    { title = '', lines = { 'intro' } },
-    { title = 'B', lines = { '## B' } },
+    { title = '', lines = { 'intro' }, steps = { 1 } },
+    { title = 'B', lines = { '## B' }, steps = { 1 } },
   })
 end
 
 T['slides']['ignore headings in code blocks'] = function()
   local lines = { '## A', '```sh', '# comment', '~~~', '## not', '```', 'after' }
-  eq(split(lines), { { title = 'A', lines = lines } })
+  eq(split(lines), { { title = 'A', lines = lines, steps = { #lines } } })
 end
 
 T['slides']['need a space after the hashes'] = function()
@@ -199,6 +199,114 @@ T['slides']['are in get_state()'] = function()
   eq(#state.slides, 3)
   eq(state.slides[2].title, 'Middle')
   eq(state.index, 1)
+end
+
+T['pauses'] = new_set()
+
+--- A slide in three steps, then a slide without pauses.
+local paused_deck = function()
+  return new_deck({
+    '# Steps',
+    '',
+    '- one',
+    '<!-- pause -->',
+    '- two',
+    '',
+    '<!-- pause -->',
+    '',
+    'three',
+    '',
+    '## Next',
+  })
+end
+
+T['pauses']['split a slide into steps'] = function()
+  eq(split({ '# A', 'a', '<!-- pause -->', 'b', '', '  <!--pause-->  ', '', 'c' }), {
+    {
+      title = 'A',
+      lines = { '# A', 'a', 'b', '', '', 'c' },
+      steps = { 2, 3, 6 },
+    },
+  })
+end
+
+T['pauses']['with nothing new around them are dropped'] = function()
+  local slides = split({
+    '<!-- pause -->',
+    '# A',
+    '<!-- pause -->',
+    '<!-- pause -->',
+    'a',
+    '',
+    '<!-- pause -->',
+    '',
+    '## B',
+  })
+  eq(slides[1].lines, { '# A', 'a' })
+  eq(slides[1].steps, { 1, 2 })
+  eq(slides[2].steps, { 1 })
+end
+
+T['pauses']['are text in code blocks and among other text'] = function()
+  local lines = { '# A', '```html', '<!-- pause -->', '```', 'a <!-- pause -->' }
+  eq(split(lines), { { title = 'A', lines = lines, steps = { #lines } } })
+end
+
+T['pauses']['show a slide one step at a time'] = function()
+  open(paused_deck())
+  eq(child.get_lines(), { '# Steps', '', '- one' })
+  child.type_keys('l')
+  eq(child.get_lines(), { '# Steps', '', '- one', '- two' })
+  eq(title(), ' talk.md  1/2 ')
+  child.type_keys('<PageDown>')
+  eq(child.get_lines(), { '# Steps', '', '- one', '- two', '', '', 'three' })
+  child.type_keys('l')
+  eq(child.get_lines(), { '## Next' })
+  eq(index(), 2)
+end
+
+T['pauses']['going back hides a step, or shows the previous slide whole'] = function()
+  open(paused_deck())
+  child.lua('Slidedeck.go(2)')
+  child.type_keys('h')
+  eq(index(), 1)
+  eq(child.lua_get('Slidedeck.get_state().step'), 3)
+  child.type_keys('h')
+  eq(child.get_lines(), { '# Steps', '', '- one', '- two' })
+end
+
+T['pauses']['a count moves that many steps'] = function()
+  open(paused_deck())
+  child.type_keys('3l')
+  eq(index(), 2)
+  child.type_keys('2h')
+  eq(index(), 1)
+  eq(child.lua_get('Slidedeck.get_state().step'), 2)
+end
+
+T['pauses']['go() shows the first step'] = function()
+  open(paused_deck())
+  child.type_keys('2l')
+  child.lua('Slidedeck.go(1)')
+  eq(child.get_lines(), { '# Steps', '', '- one' })
+end
+
+T['pauses']['toggle() reopens on the same step'] = function()
+  open(paused_deck())
+  child.type_keys('l')
+  child.lua('Slidedeck.toggle()')
+  child.lua('Slidedeck.toggle()')
+  eq(child.get_lines(), { '# Steps', '', '- one', '- two' })
+end
+
+T['pauses']['follow edits to the file'] = function()
+  local file = paused_deck()
+  open(file)
+  child.type_keys('2l')
+  -- the step shown is gone: the move starts from the last one there is
+  vim.fn.writefile({ '# Steps', '<!-- pause -->', 'a', '## Next' }, file)
+  child.type_keys('l')
+  eq(index(), 2)
 end
 
 T['front matter'] = new_set()

@@ -16,6 +16,8 @@ Present a Markdown file as slides in a floating window. See
 - Move with `l` / `<Right>` / `<PageDown>` and `h` / `<Left>` / `<PageUp>`,
   with a count to skip, so presentation remotes work. Close with `q` /
   `<Esc>`.
+- A `<!-- pause -->` line shows a slide in steps: what follows it appears on
+  the next move. See [Pauses](#pauses).
 - Toggle the window: it comes back on the slide you left. Going to another
   window, other than a floating one, closes it too.
 - Full screen with `window.fullscreen`: the window fills the editor, and the
@@ -61,6 +63,28 @@ This is two slides: "Slidedeck" and "Why".
   ```
 - Text before the first heading is a slide of its own, unless it is blank.
   Blank lines at the start and end of a slide are left out.
+
+### Pauses
+
+A line that is only `<!-- pause -->` (outside code blocks) splits a slide
+into steps. Each move forward shows the text up to the next pause, and the
+move after the last step goes to the next slide:
+
+```markdown
+## Why
+
+- One file per talk
+<!-- pause -->
+- Plain Markdown
+<!-- pause -->
+
+Any questions?
+```
+
+This slide takes three moves; the pause lines are never shown. Slides
+without pauses are shown whole, as before. Moving back hides the last step
+shown, and from a slide's first step goes to the previous slide, shown
+whole. A count moves that many steps.
 
 ## Rendering
 
