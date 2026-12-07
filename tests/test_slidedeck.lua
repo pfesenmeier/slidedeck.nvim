@@ -383,6 +383,38 @@ T['editing']['turns off anti_conceal of render-markdown.nvim'] = function()
   eq(child.lua_get('_G.configs[...].anti_conceal.enabled', { other }), true)
 end
 
+--- Blank virtual lines below each buffer line, by line number.
+local gaps = function()
+  return child.lua([[
+    local H = Slidedeck.H
+    local gaps = {}
+    for _, m in ipairs(vim.api.nvim_buf_get_extmarks(H.state.buf, H.ns, 0, -1, { details = true })) do
+      gaps[tostring(m[2] + 1)] = #m[4].virt_lines
+    end
+    return gaps
+  ]])
+end
+
+T['window']['spaces out headings'] = function()
+  open(new_deck({ '## A', 'a', '### B', '```sh', '# comment', '```', '####### no' }))
+  eq(gaps(), { ['1'] = 1, ['3'] = 1 })
+  eq(child.get_lines()[1], '## A')
+end
+
+T['window']['takes heading_gap from the config'] = function()
+  setup({ heading_gap = 2 })
+  open(new_deck({ '# A', 'a' }))
+  eq(gaps(), { ['1'] = 2 })
+  setup({ heading_gap = 0 })
+  child.lua('Slidedeck.go(1)')
+  eq(gaps(), vim.empty_dict())
+end
+
+T['window']['hides the end-of-buffer tildes'] = function()
+  open(default_deck())
+  eq(child.wo.fillchars:find('eob: ') ~= nil, true)
+end
+
 T['window']['follows a resize'] = function()
   setup({ window = { width = 0.5, height = 0.5 } })
   open(default_deck())

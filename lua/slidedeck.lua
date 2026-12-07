@@ -108,6 +108,10 @@ local H = {}
 --- `mappings` - keys in the presentation window, each a key or a list of
 --- keys. `next` and `prev` take a count. Use an empty list to map nothing.
 ---
+--- `heading_gap` - number of blank lines shown below every heading (`#` to
+--- `######`, outside code blocks), on top of the blank lines in the file. They
+--- are virtual lines, so the slide's text stays as written. `0` adds none.
+---
 --- `window` - size and border of the float. `width` and `height` are a
 --- fraction of the editor when at most 1, and columns or lines otherwise.
 --- `border` is passed to |nvim_open_win()|; `nil` uses 'winborder', or
@@ -122,6 +126,9 @@ Slidedeck.config = {
     prev = { 'h', '<Left>' },
     close = { 'q', '<Esc>' },
   },
+
+  -- Blank lines shown below every heading, on top of those in the file
+  heading_gap = 1,
 
   -- Size and border of the floating window
   window = {
@@ -264,6 +271,8 @@ H.default_config = vim.deepcopy(Slidedeck.config)
 -- The file and slide survive closing the window; the buffer does not
 H.state = { file = nil, slides = {}, index = 1, buf = nil, win = nil }
 
+H.ns = vim.api.nvim_create_namespace('Slidedeck')
+
 -- Helper functionality =======================================================
 
 H.get_config = function() return Slidedeck.config end
@@ -303,6 +312,18 @@ H.slide_heading = function(line)
   return hashes and #hashes or nil
 end
 
+--- The fence a code block is open with after `line`, or nil outside one.
+---@param fence string|nil The open fence before `line`, e.g. '```'.
+---@param line string
+---@return string|nil
+H.next_fence = function(fence, line)
+  local marker = line:match('^ ? ? ?(```+)') or line:match('^ ? ? ?(~~~+)')
+  if not marker then return fence end
+  if not fence then return marker end
+  if marker:sub(1, 1) == fence:sub(1, 1) and #marker >= #fence then return nil end
+  return fence
+end
+
 --- Splits a file's lines into slides at level 1 and 2 headings.
 ---@param lines string[]
 ---@return table[] slides `{ title, lines }` each.
@@ -326,20 +347,13 @@ H.split = function(lines)
   end
 
   for _, line in ipairs(lines) do
-    local marker = line:match('^ ? ? ?(```+)') or line:match('^ ? ? ?(~~~+)')
     if not fence and H.slide_heading(line) then
       finish()
       local title = line:gsub('^%s*#+%s*', ''):gsub('%s+#+%s*$', '')
       current = { title = vim.trim(title), lines = {} }
     end
     table.insert(current.lines, line)
-    if marker then
-      if not fence then
-        fence = marker
-      elseif marker:sub(1, 1) == fence:sub(1, 1) and #marker >= #fence then
-        fence = nil
-      end
-    end
+    fence = H.next_fence(fence, line)
   end
   finish()
 
@@ -490,6 +504,8 @@ H.style_win = function(win)
   vim.wo[win][0].number = false
   vim.wo[win][0].relativenumber = false
   vim.wo[win][0].signcolumn = 'no'
+  -- No `~` below the end of a slide
+  vim.wo[win][0].fillchars = 'eob: '
 end
 
 --- Reads the file again, then shows the current slide, kept within the
@@ -514,10 +530,32 @@ H.render = function()
 
   vim.api.nvim_win_set_config(state.win, { title = H.title(), title_pos = 'center' })
   vim.api.nvim_win_set_cursor(state.win, { 1, 0 })
+  H.space_headings()
   vim.api.nvim_win_call(
     state.win,
     function() vim.fn.winrestview({ topline = 1, topfill = 0 }) end
   )
+end
+
+--- Shows `heading_gap` blank virtual lines below each heading of the slide.
+H.space_headings = function()
+  local buf = H.state.buf
+  vim.api.nvim_buf_clear_namespace(buf, H.ns, 0, -1)
+  local gap = H.get_config().heading_gap or 0
+  if gap <= 0 then return end
+
+  local virt_lines = {}
+  for _ = 1, gap do
+    virt_lines[#virt_lines + 1] = { { '' } }
+  end
+  local fence = nil
+  for i, line in ipairs(vim.api.nvim_buf_get_lines(buf, 0, -1, false)) do
+    local hashes = line:match('^ ? ? ?(#+)%s') or line:match('^ ? ? ?(#+)$')
+    if not fence and hashes and #hashes <= 6 then
+      vim.api.nvim_buf_set_extmark(buf, H.ns, i - 1, 0, { virt_lines = virt_lines })
+    end
+    fence = H.next_fence(fence, line)
+  end
 end
 
 --- @private exported for 'tests/test_slidedeck.lua'

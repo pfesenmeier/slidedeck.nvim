@@ -19,3 +19,5 @@
   render-markdown.nvim, its `anti_conceal` is turned off for the slides.
 - `get_state()` returns `{ file, slides, index }`; each slide is
   `{ title, lines }`.
+- New `heading_gap` option (default 1): blank virtual lines below every
+  heading. The window no longer shows `~` past the end of a slide.

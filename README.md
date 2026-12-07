@@ -109,6 +109,9 @@ vim.keymap.set('n', '<Leader>tp', function() Slidedeck.toggle() end,
     close = { 'q', '<Esc>' },
   },
 
+  -- Blank lines shown below every heading, on top of those in the file
+  heading_gap = 1,
+
   -- Size and border of the floating window. Sizes up to 1 are a fraction of
   -- the editor; a nil border uses 'winborder', else 'single'.
   window = {
