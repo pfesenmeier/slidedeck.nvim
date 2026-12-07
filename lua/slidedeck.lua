@@ -19,6 +19,9 @@
 ---   `<PageDown>` and `<PageUp>`. Close with `q` / `<Esc>`. See
 ---   |Slidedeck.config|.
 ---
+--- - A `<!-- pause -->` line shows a slide in steps: what follows it
+---   appears on the next move. See |Slidedeck-slides|.
+---
 --- - Toggle the window: it comes back on the slide you left. Going to
 ---   another window, other than a floating one, closes it too.
 ---
@@ -120,6 +123,27 @@
 ---
 --- Text before the first heading is a slide of its own, unless it is blank.
 --- Blank lines at the start and end of a slide are left out.
+---
+--- # Pauses ~
+---
+--- A line that is only `<!-- pause -->` (outside code blocks) splits a slide
+--- into steps. The slide first shows what comes before the first pause;
+--- each move forward shows the text up to the next pause, and the move
+--- after the last step goes to the next slide. >markdown
+---
+---   ## Why
+---
+---   - One file per talk
+---   <!-- pause -->
+---   - Plain Markdown
+---   <!-- pause -->
+---
+---   Any questions?
+--- <
+--- This slide takes three moves. The pause lines are never shown. Moving
+--- back hides the last step shown; from the first step it goes to the
+--- previous slide, shown whole. |Slidedeck.go()| shows the first step.
+--- A slide without pauses is one step.
 ---
 --- The slide's buffer is not 'modifiable', and the keys that start Insert
 --- or Replace mode do nothing in it, so a slide cannot be edited by
@@ -226,9 +250,11 @@ Slidedeck.open = function(file)
   end
 
   local state = H.state
-  if file ~= state.file then state.index = 1 end
+  if file ~= state.file then
+    state.index, state.step = 1, 1
+  end
   state.file, state.slides, state.title = file, slides, title
-  state.index = math.min(math.max(state.index, 1), #slides)
+  H.clamp()
 
   H.ensure_buf()
   if Slidedeck.is_open() then
@@ -284,31 +310,35 @@ Slidedeck.is_open = function()
   return H.state.win ~= nil and vim.api.nvim_win_is_valid(H.state.win)
 end
 
---- Shows the slide `n` after the current one, stopping at the last. Does
+--- Moves `n` steps forward: shows the next part of the slide, or the
+--- next slide after its last step, stopping at the end. See
+--- |Slidedeck-slides| for steps; a slide without pauses is one step. Does
 --- nothing when the window is closed.
----@param n integer|nil How many slides to move. Default: |v:count1|.
+---@param n integer|nil How many steps to move. Default: |v:count1|.
 Slidedeck.next = function(n) H.move(n or vim.v.count1) end
 
---- Shows the slide `n` before the current one, stopping at the first. Does
---- nothing when the window is closed.
----@param n integer|nil How many slides to move. Default: |v:count1|.
+--- Moves `n` steps back: hides the last step shown, or shows the previous
+--- slide whole from a slide's first step, stopping at the first step of
+--- the first slide. Does nothing when the window is closed.
+---@param n integer|nil How many steps to move. Default: |v:count1|.
 Slidedeck.prev = function(n) H.move(-(n or vim.v.count1)) end
 
---- Shows slide `index`, counted from 1, kept within the slides. Does nothing
---- when the window is closed.
+--- Shows the first step of slide `index`, counted from 1, kept within the
+--- slides. Does nothing when the window is closed.
 ---@param index integer
 Slidedeck.go = function(index)
   if not Slidedeck.is_open() then return end
-  H.state.index = index
+  H.state.index, H.state.step = index, 1
   H.show()
 end
 
 --- The presentation as it stands, for a statusline or scripts.
----@return table|nil state `{ file, title, slides, index }`: the file, the
----   `title` of its front matter (nil without one), its slides as read
----   last, and the current slide's index. Each slide is
----   `{ title, lines }`: its heading text (`''` without one) and its
----   lines. Nil before anything was opened.
+---@return table|nil state `{ file, title, slides, index, step }`: the
+---   file, the `title` of its front matter (nil without one), its slides as
+---   read last, the current slide's index and the step shown of it. Each
+---   slide is `{ title, lines, steps }`: its heading text (`''` without
+---   one), its lines without the pause lines, and for each step the number
+---   of lines it shows. Nil before anything was opened.
 Slidedeck.get_state = function()
   if not H.state.file then return nil end
   local state = H.state
@@ -317,6 +347,7 @@ Slidedeck.get_state = function()
     title = state.title,
     slides = vim.deepcopy(state.slides),
     index = state.index,
+    step = state.step,
   }
 end
 
@@ -329,6 +360,8 @@ H.state = {
   file = nil,
   slides = {},
   index = 1,
+  -- Step of the slide shown: how many of its parts, split by pauses
+  step = 1,
   -- Title from the front matter
   title = nil,
   buf = nil,
@@ -425,35 +458,64 @@ H.next_fence = function(fence, line)
   return fence
 end
 
---- Splits a file's lines into slides at level 1 and 2 headings.
+--- Whether `line` is a pause: only `<!-- pause -->`.
+---@param line string
+---@return boolean
+H.is_pause = function(line) return line:find('^%s*<!%-%-%s*pause%s*%-%->%s*$') ~= nil end
+
+--- Splits a file's lines into slides at level 1 and 2 headings, and each
+--- slide into steps at pauses.
 ---@param lines string[]
----@return table[] slides `{ title, lines }` each.
+---@return table[] slides `{ title, lines, steps }` each: `lines` without
+---   the pauses, and for each step the number of lines it shows.
 H.split = function(lines)
   local slides, current = {}, { title = '', lines = {} }
+  -- Number of lines before each pause of the current slide
+  local pauses = {}
   local fence = nil
+
+  local blank = function(line) return line:find('^%s*$') ~= nil end
 
   local finish = function()
     local body = current.lines
     local first, last = 1, #body
-    while first <= last and body[first]:find('^%s*$') do
+    while first <= last and blank(body[first]) do
       first = first + 1
     end
-    while last >= first and body[last]:find('^%s*$') do
+    while last >= first and blank(body[last]) do
       last = last - 1
     end
-    if first <= last then
-      current.lines = vim.list_slice(body, first, last)
-      slides[#slides + 1] = current
+    if first > last then return end
+    current.lines = vim.list_slice(body, first, last)
+
+    -- A step shows up to its pause, less blank lines at its end. Pauses
+    -- with nothing before them or nothing new after the last are dropped.
+    current.steps = {}
+    for _, pause in ipairs(pauses) do
+      local shown = math.min(pause - first + 1, #current.lines)
+      while shown > 0 and blank(current.lines[shown]) do
+        shown = shown - 1
+      end
+      local previous = current.steps[#current.steps] or 0
+      if shown > previous and shown < #current.lines then
+        table.insert(current.steps, shown)
+      end
     end
+    table.insert(current.steps, #current.lines)
+    slides[#slides + 1] = current
   end
 
   for _, line in ipairs(lines) do
     if not fence and H.slide_heading(line) then
       finish()
       local title = line:gsub('^%s*#+%s*', ''):gsub('%s+#+%s*$', '')
-      current = { title = vim.trim(title), lines = {} }
+      current, pauses = { title = vim.trim(title), lines = {} }, {}
     end
-    table.insert(current.lines, line)
+    if not fence and H.is_pause(line) then
+      table.insert(pauses, #current.lines)
+    else
+      table.insert(current.lines, line)
+    end
     fence = H.next_fence(fence, line)
   end
   finish()
@@ -461,11 +523,37 @@ H.split = function(lines)
   return slides
 end
 
---- Moves `delta` slides, kept within the slides.
+--- Moves `delta` steps, kept within the slides. A step back from a slide's
+--- first step shows the previous slide whole.
 ---@param delta integer
 H.move = function(delta)
   if not Slidedeck.is_open() then return end
-  Slidedeck.go(H.state.index + delta)
+  local state = H.state
+  -- Steps of the slides as the file is now
+  H.reread()
+  H.clamp()
+  for _ = 1, math.abs(delta) do
+    local steps = #state.slides[state.index].steps
+    if delta > 0 and state.step < steps then
+      state.step = state.step + 1
+    elseif delta > 0 and state.index < #state.slides then
+      state.index, state.step = state.index + 1, 1
+    elseif delta < 0 and state.step > 1 then
+      state.step = state.step - 1
+    elseif delta < 0 and state.index > 1 then
+      state.index = state.index - 1
+      state.step = #state.slides[state.index].steps
+    end
+  end
+  H.render()
+end
+
+--- Keeps the slide and its step within the slides.
+H.clamp = function()
+  local state = H.state
+  state.index = math.min(math.max(state.index, 1), #state.slides)
+  local steps = #state.slides[state.index].steps
+  state.step = math.min(math.max(state.step, 1), steps)
 end
 
 --- Creates the presentation buffer and its mappings when there is none.
@@ -838,25 +926,39 @@ H.style_win = function(win)
   vim.wo[win][0].fillchars = 'eob: '
 end
 
---- Reads the file again, then shows the current slide, kept within the
---- slides. Keeps the slides read last when the file cannot be read now.
-H.show = function()
+--- Reads the file again. Keeps the slides read last when the file cannot
+--- be read now.
+H.reread = function()
   local state = H.state
   local slides, title = H.read_slides(state.file)
   if slides and #slides > 0 then
     state.slides, state.title = slides, title
   end
-  state.index = math.min(math.max(state.index, 1), #state.slides)
+end
+
+--- Reads the file again, then shows the current slide and step, kept within
+--- the slides.
+H.show = function()
+  H.reread()
+  H.clamp()
   H.render()
 end
 
---- Puts the current slide into the buffer and titles the window.
+--- Puts the current slide, up to its current step, into the buffer and
+--- titles the window.
 H.render = function()
   local state = H.state
   local slide = state.slides[state.index]
+  local shown = slide.steps[state.step] or #slide.lines
 
   vim.bo[state.buf].modifiable = true
-  vim.api.nvim_buf_set_lines(state.buf, 0, -1, false, slide.lines)
+  vim.api.nvim_buf_set_lines(
+    state.buf,
+    0,
+    -1,
+    false,
+    vim.list_slice(slide.lines, 1, shown)
+  )
   vim.bo[state.buf].modifiable = false
   vim.bo[state.buf].modified = false
 
